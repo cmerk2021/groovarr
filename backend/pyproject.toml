@@ -1,0 +1,23 @@
+[project]
+name = "groovarr"
+version = "1.0.0"
+description = "Soulseek (slskd) to Navidrome music acquisition and library manager"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["F", "E9", "B"]
+ignore = ["B008"]  # FastAPI's Depends() in defaults is idiomatic

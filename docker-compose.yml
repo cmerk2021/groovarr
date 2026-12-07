@@ -1,0 +1,26 @@
+# Groovarr — manual compose file. `./setup.sh` regenerates this for you
+# (adding the slskd/Navidrome networks it detects). Values come from .env.
+services:
+  groovarr:
+    image: ${GROOVARR_IMAGE:-groovarr:local}
+    build: .
+    container_name: groovarr
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-UTC}
+    ports:
+      - "${GROOVARR_PORT:-8484}:8484"
+    volumes:
+      - ${CONFIG_PATH:-./config}:/config
+      - ${MUSIC_PATH:?set MUSIC_PATH in .env}:/music
+      - ${DOWNLOADS_PATH:?set DOWNLOADS_PATH in .env}:/downloads
+      # Optional: archive lossless originals here (enable in Settings → Library)
+      # - ${ORIGINALS_PATH}:/music-originals
+    # To reach slskd/Navidrome by container name, join their network:
+    # networks: [default, media]
+# networks:
+#   media:
+#     external: true

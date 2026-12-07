@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply bg-base-950 text-slate-200 antialiased; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { @apply bg-base-700 rounded; }
+  ::-webkit-scrollbar-track { @apply bg-transparent; }
+}
+
+@layer components {
+  .card { @apply bg-base-900 border border-base-700 rounded-lg; }
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-primary { @apply btn bg-accent text-base-950 hover:bg-accent-hover; }
+  .btn-secondary { @apply btn bg-base-700 text-slate-100 hover:bg-base-600; }
+  .btn-ghost { @apply btn text-slate-300 hover:bg-base-800; }
+  .btn-danger { @apply btn bg-red-600/80 text-white hover:bg-red-600; }
+  .btn-sm { @apply px-2 py-1 text-xs; }
+  .input { @apply w-full rounded-md bg-base-850 border border-base-600 px-3 py-1.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-accent/60 focus:border-accent; }
+  .label { @apply block text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1; }
+  .help { @apply text-xs text-slate-500 mt-1; }
+  .table-base { @apply w-full text-sm; }
+  .table-base th { @apply text-left text-xs font-semibold uppercase tracking-wide text-slate-400 px-3 py-2 border-b border-base-700; }
+  .table-base td { @apply px-3 py-2 border-b border-base-800 align-middle; }
+  .chip { @apply inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium; }
+}
