@@ -152,7 +152,7 @@ check_docker() {
 }
 
 find_container() { # find_container regex -> first running container whose name or image matches
-    docker ps --format '{{.Names}}\t{{.Image}}' 2>/dev/null | awk -v re="$1" 'BEGIN{IGNORECASE=1} $1 ~ re || $2 ~ re {print $1; exit}'
+    docker ps --format '{{.Names}}\t{{.Image}}' 2>/dev/null | awk -v re="$1" 'BEGIN{IGNORECASE=1} $1 ~ re || $2 ~ re {print $1; exit}' || true
 }
 
 container_ids() { # prints "uid gid" for a container, best effort
@@ -163,7 +163,8 @@ container_ids() { # prints "uid gid" for a container, best effort
     env_gid="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$c" 2>/dev/null | sed -n 's/^PGID=//p' | head -1)"
     if [ -n "$env_uid" ] && [ -n "$env_gid" ]; then echo "$env_uid $env_gid"; return; fi
     if [[ "$user" =~ ^([0-9]+)$ ]]; then echo "${BASH_REMATCH[1]} ${BASH_REMATCH[1]}"; return; fi
-    docker top "$c" -eo uid,gid 2>/dev/null | awk 'NR==2 && $1 != 0 {print $1, $2}'
+    # docker top needs a pid column in the ps output, or it errors out
+    docker top "$c" -eo pid,uid,gid 2>/dev/null | awk 'NR==2 && $2 != 0 {print $2, $3}' || true
 }
 
 container_networks() {
@@ -173,11 +174,11 @@ container_networks() {
 
 mount_source() { # mount_source container dest-regex -> host path of first matching mount
     docker inspect -f '{{range .Mounts}}{{.Source}}{{"\t"}}{{.Destination}}{{"\n"}}{{end}}' "$1" 2>/dev/null \
-        | awk -F'\t' -v re="$2" '$2 ~ re {print $1 "\t" $2; exit}'
+        | awk -F'\t' -v re="$2" '$2 ~ re {print $1 "\t" $2; exit}' || true
 }
 
 published_port() { # published_port container internal_port -> host port
-    docker port "$1" "$2/tcp" 2>/dev/null | head -1 | sed 's/.*://'
+    docker port "$1" "$2/tcp" 2>/dev/null | head -1 | sed 's/.*://' || true
 }
 
 # ---------------------------------------------------------- connection tests
@@ -527,7 +528,7 @@ do_uninstall() {
     if [ -f "$COMPOSE_FILE" ]; then
         "${COMPOSE[@]}" -f "$COMPOSE_FILE" down --remove-orphans || warn "compose down reported an error"
     fi
-    if docker ps -a --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; then docker rm -f "$CONTAINER_NAME" >/dev/null && ok "container removed"; fi
+    if docker ps -a --format '{{.Names}}' | grep -x "$CONTAINER_NAME" >/dev/null; then docker rm -f "$CONTAINER_NAME" >/dev/null && ok "container removed"; fi
 
     if [ "$delete_config" = 1 ] && [ -d "$config" ]; then
         if rm -rf -- "$config" 2>/dev/null; then
