@@ -155,6 +155,25 @@ async def test_slskd_outage_pauses_without_failures(client: httpx.AsyncClient, t
     assert all(i["state"] == "completed" for i in items)
 
 
+async def test_peer_enqueue_500_fails_candidate_not_slskd(client: httpx.AsyncClient, tmp_env):
+    """slskd answering one enqueue with HTTP 500 must not mark slskd down and stall the queue."""
+    c = client
+    await c.post("/api/auth/setup-admin", json={"username": "admin", "password": "password123"})
+    await c.put("/api/settings", json={"search_min_gap": 0})
+
+    from app.core.context import get_ctx
+    from app.services.mock.clients import CATALOG
+
+    get_ctx().mocks["slskd"].refusing_users.add("mockuser_flac")
+    album = next(a for a in CATALOG.albums.values() if a["name"] == "Neon Hearts")
+    r = await c.post("/api/requests", json={"kind": "album", "spotify_id": album["id"]})
+    rid = r.json()["request"]["id"]
+    items = await wait_settled(c, rid)
+    assert all(i["state"] == "completed" for i in items)  # fell back to the next peer
+    h = (await c.get("/api/status")).json()["health"]["services"]["slskd"]
+    assert h["status"] == "up"
+
+
 async def test_login_rate_limit(client: httpx.AsyncClient):
     c = client
     await c.post("/api/auth/setup-admin", json={"username": "admin", "password": "password123"})

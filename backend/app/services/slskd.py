@@ -102,7 +102,8 @@ class SlskdClient:
         if r.status_code == 404:
             raise NotFound(SERVICE, f"{path} not found", 404)
         if r.status_code >= 500:
-            raise ServiceUnavailable(SERVICE, f"HTTP {r.status_code}", r.status_code)
+            detail = r.text.strip()[:200]
+            raise ServiceUnavailable(SERVICE, f"HTTP {r.status_code}" + (f": {detail}" if detail else ""), r.status_code)
         if r.status_code >= 400:
             raise ServiceError(SERVICE, f"HTTP {r.status_code}: {r.text[:200]}", r.status_code)
         return r

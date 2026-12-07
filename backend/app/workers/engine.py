@@ -514,6 +514,22 @@ class QueueEngine:
         self.decide(db, item, after_failure=True, reason=reason)
 
     # ------------------------------------------------------------ downloads
+    async def _slskd_outage(self, exc: ServiceUnavailable) -> bool:
+        """Decide whether a ServiceUnavailable from a per-peer call means slskd itself is down.
+
+        slskd answers some request-specific failures (e.g. a peer refusing or being unreachable
+        while enqueueing) with HTTP 500. Treating those as an outage would pause the whole queue
+        and retry the same doomed request forever, so when slskd answered with an HTTP error we
+        confirm with a health check before declaring it down.
+        """
+        if exc.status is None:  # timeout / connection error: slskd really is unreachable
+            return True
+        try:
+            await asyncio.wait_for(self.ctx.slskd.check(), timeout=15)
+        except (ServiceError, TimeoutError):
+            return True
+        return False
+
     async def _start_downloads(self) -> None:
         s = self.settings
         with session_scope() as db:
@@ -533,8 +549,17 @@ class QueueEngine:
                 await self.ctx.slskd.enqueue_download(username, filename, size)
                 self.ctx.health.report_ok("slskd")
             except ServiceUnavailable as exc:
-                self.ctx.health.report_failure("slskd", exc)
-                return
+                if await self._slskd_outage(exc):
+                    self.ctx.health.report_failure("slskd", exc)
+                    return
+                log.warning("slskd could not queue %s from %s: %s", filename, username, exc.message)
+                with session_scope() as db:
+                    item = db.get(Item, item_id)
+                    if item and item.state == S.MATCHING.value:
+                        item.attempts += 1
+                        self.candidate_failed(db, item, f"slskd could not queue the download: {exc.message}",
+                                              candidate_id=cand_id)
+                continue
             except ServiceError as exc:
                 with session_scope() as db:
                     item = db.get(Item, item_id)
@@ -634,18 +659,25 @@ class QueueEngine:
         if not rows:
             return
         by_user: dict[str, list[dict[str, Any]]] = {}
+        skip_users: set[str] = set()
         for username in {r[2] for r in rows}:
             try:
                 by_user[username] = await self.ctx.slskd.get_user_downloads(username)
             except ServiceUnavailable as exc:
-                self.ctx.health.report_failure("slskd", exc)
-                return
+                if await self._slskd_outage(exc):
+                    self.ctx.health.report_failure("slskd", exc)
+                    return
+                # one user's transfer list errored; keep monitoring everyone else
+                log.warning("could not read transfers for %s: %s", username, exc.message)
+                skip_users.add(username)
             except ServiceError as exc:
                 log.warning("could not read transfers for %s: %s", username, exc)
                 by_user[username] = []
         now = utcnow()
         to_cancel: list[tuple[str, str, str | None]] = []
         for item_id, dl_id, username, filename, size, created_at, transfer_id in rows:
+            if username in skip_users:
+                continue
             transfers = [t for t in by_user.get(username, []) if t.get("filename") == filename]
             t = None
             if transfer_id:

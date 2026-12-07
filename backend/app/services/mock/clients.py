@@ -194,6 +194,9 @@ class MockSlskd:
         self.up = True
         self.transfers: dict[str, dict[str, Any]] = {}
         self.searches = 0
+        # peers whose downloads slskd fails to enqueue with HTTP 500 (as real slskd does
+        # when a peer refuses or can't be reached) while slskd itself stays healthy
+        self.refusing_users: set[str] = set()
 
     def _require_up(self) -> None:
         if not self.up:
@@ -259,6 +262,8 @@ class MockSlskd:
 
     async def enqueue_download(self, username: str, filename: str, size: int) -> None:
         self._require_up()
+        if username in self.refusing_users:
+            raise ServiceUnavailable("slskd", f"HTTP 500: failed to enqueue download from {username}", 500)
         tid = str(uuid.uuid4())
         self.transfers[tid] = {"id": tid, "username": username, "filename": filename, "size": size,
                                "started": time.monotonic(), "state": "Queued, Remotely", "written": False}
