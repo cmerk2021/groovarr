@@ -283,6 +283,105 @@ export interface LibraryList {
   stats: { total: number; missing: number; lossy: number; lyrics: Record<string, number> };
 }
 
+export type DirKind = "artist" | "album" | "disc" | "playlist" | "folder";
+export type FileKind = "audio" | "lyrics" | "image" | "playlist" | "text" | "other";
+
+export interface FileLibraryRef {
+  id: number;
+  status: "present" | "missing";
+  title: string;
+  artist: string;
+  spotify_track_id: string;
+  /** false when this file is a hardlinked copy in a playlist folder */
+  primary: boolean;
+}
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  type: "dir" | "file";
+  kind: DirKind | FileKind;
+  size: number | null;
+  files: number | null;
+  mtime: number;
+  library: FileLibraryRef | null;
+}
+
+export interface FolderUsage {
+  path: string;
+  name: string;
+  kind: DirKind;
+  bytes: number;
+  files: number;
+}
+
+export interface FilesUsage {
+  path: string;
+  disk: { total: number; used: number; free: number; percent_used: number } | null;
+  library: { bytes: number; files: number };
+  folder: { bytes: number; files: number };
+  children: FolderUsage[];
+  scanned_at: number;
+  scan_seconds: number;
+}
+
+export interface FileText {
+  path: string;
+  name: string;
+  size: number;
+  truncated: boolean;
+  content: string;
+}
+
+export interface FileMetadata {
+  path: string;
+  name: string;
+  size: number;
+  mtime: number;
+  stream: {
+    codec: string;
+    format: string;
+    duration: number;
+    bitrate: number | null;
+    sample_rate: number | null;
+    channels: number | null;
+    bits: number | null;
+    lossless: boolean;
+  } | null;
+  probe_error: string | null;
+  info: { duration?: number; bitrate?: number | null; sample_rate?: number | null; channels?: number | null; bits?: number | null };
+  tags: { key: string; value: string }[];
+  pictures: number;
+  lyrics: string | null;
+  error: string | null;
+  library: (Omit<LibraryTrack, "duration_ms" | "lyrics_next_check" | "missing_since"> & { path: string }) | null;
+}
+
+export interface DeletePreview {
+  path: string;
+  is_dir: boolean;
+  files: number;
+  bytes: number;
+  library_tracks: number;
+  linked_copies: number;
+}
+
+export interface DeleteResult {
+  ok: boolean;
+  path: string;
+  deleted_files: number;
+  freed_bytes: number;
+  library_removed: number;
+  library_updated: number;
+  playlists_updated: number;
+  errors: string[];
+}
+
+export const fileUrl = {
+  raw: (path: string, v?: number) => `/api/files/raw${qs({ path, v })}`,
+  embeddedCover: (path: string) => `/api/files/embedded-cover${qs({ path })}`,
+};
+
 export interface M3uPlaylist {
   name: string;
   file: string;
@@ -598,6 +697,14 @@ export const api = {
   requeue: (id: number) => post<Ok>(`/library/${id}/requeue`),
   upgrade: (id: number) => post<Ok>(`/library/${id}/upgrade`),
   forget: (id: number) => del<Ok>(`/library/${id}`),
+
+  // file browser
+  filesList: (path: string) => get<{ path: string; entries: FileEntry[] }>(`/files/list${qs({ path })}`),
+  filesUsage: (path: string, refresh = false) => get<FilesUsage>(`/files/usage${qs({ path, refresh: refresh || undefined })}`),
+  fileText: (path: string) => get<FileText>(`/files/text${qs({ path })}`),
+  fileMetadata: (path: string) => get<FileMetadata>(`/files/metadata${qs({ path })}`),
+  deletePreview: (path: string) => post<DeletePreview>("/files/delete", { path, dry_run: true }),
+  deleteFile: (path: string) => post<DeleteResult>("/files/delete", { path }),
 
   // system
   status: () => get<AppStatus>("/status"),

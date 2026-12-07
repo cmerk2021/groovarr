@@ -6,6 +6,7 @@ import { EventsProvider } from "./components/events";
 import { Layout } from "./components/Layout";
 import { EmptyState, ErrorBox, PageLoader } from "./components/ui";
 import { AlbumPage, ArtistPage, PlaylistPage, TrackPage } from "./pages/Detail";
+import { FilesPage } from "./pages/Files";
 import { HomePage } from "./pages/Home";
 import { LibraryPage } from "./pages/Library";
 import { QueuePage } from "./pages/Queue";
@@ -59,6 +60,7 @@ export function App() {
                 <Route path="/approvals" element={<ApprovalsPage />} />
                 <Route path="/wanted" element={<WantedPage />} />
                 <Route path="/library" element={<LibraryPage />} />
+                <Route path="/files" element={<FilesPage />} />
                 <Route path="/tasks" element={<TasksPage />} />
                 <Route path="/logs" element={<LogsPage />} />
                 <Route path="/settings" element={<SettingsPage />} />

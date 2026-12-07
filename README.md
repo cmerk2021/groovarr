@@ -58,6 +58,10 @@ Day to day you only use the Groovarr web UI and Navidrome. You never need slskd'
 - **Resilient.** Groovarr tracks the health of slskd, Navidrome, and Spotify. If one goes down, work that depends on it
   pauses (nothing is marked Failed) and resumes automatically. New downloads also pause when free disk space runs low.
   After a restart, in-progress downloads are matched up with slskd again.
+- **File browser.** Expand artist, album, disc, and playlist folders under `/music`. View `.lrc` lyrics, cover images,
+  and audio metadata (stream info, tags, embedded art). Delete files or whole folders, which also removes the tracks
+  from Groovarr's library (so they don't show as Missing) and prunes `.m3u8` entries. A side panel shows disk usage
+  per artist and album, plus how full the whole disk is.
 - **Scheduled tasks** with editable intervals, an on/off toggle, a Run now button, and logs: watch retries,
   library reconcile, lyrics re-check, monitored artists, scans, stale cleanup, and database backups.
 - **Logs page and diagnostics bundle.** A redacted diagnostics bundle (no secrets) is one click away.
