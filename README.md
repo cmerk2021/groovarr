@@ -4,6 +4,8 @@
 
 [Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Features](docs/features.md) · [Spotify](docs/spotify.md) · [Soulseek](docs/soulseek.md) · [How it works](docs/how-it-works.md) · [Development](docs/development.md) · [Design decisions](docs/design-decisions.md) · [Uninstall](docs/uninstall.md) · [Screenshots](docs/screenshots.md)
 
+[![Listed on Open Source Alternative](https://opensourcealternative.dev/badges/listed.svg)](https://opensourcealternative.dev/)
+
 Groovarr is a self-hosted, *arr-style web app for people who run [slskd](https://github.com/slskd/slskd) and
 [Navidrome](https://www.navidrome.org/) on a home server. You search Spotify (or paste a Spotify link).
 Groovarr then:
