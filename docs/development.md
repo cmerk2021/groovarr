@@ -22,7 +22,7 @@ run automatically on startup.
 
 ```
 backend/app/   api/ (REST + SSE)  core/ (config, security, logging, events, state machine)
-               db/ (models, migrations)  services/ (slskd, spotify, navidrome, lrclib, scoring, matching,
+               db/ (models, migrations)  services/ (slskd, spotify, navidrome, lrclib, lrcred, lyrics, scoring, matching,
                transcode, tagging, library, m3u8, health, rate limiting, mocks)
                workers/ (queue engine, processor, scans)  tasks/ (scheduler + task definitions)  utils/
 backend/tests/ frontend/ Dockerfile docker-compose.yml .env.example setup.sh docker/entrypoint.sh

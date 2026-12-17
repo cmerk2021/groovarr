@@ -224,7 +224,7 @@ class LibraryTrack(Base):
     lossy_source: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(16), default="present", index=True)
     adopted: Mapped[bool] = mapped_column(Boolean, default=False)
-    lyrics_status: Mapped[str] = mapped_column(String(16), default="missing")  # missing|plain|synced|instrumental
+    lyrics_status: Mapped[str] = mapped_column(String(16), default="missing")  # missing|plain|synced|enhanced|instrumental
     lyrics_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     lyrics_next_check: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     extra_paths: Mapped[list[Any]] = mapped_column(JSON, default=list)  # hardlinked copies in playlist folders

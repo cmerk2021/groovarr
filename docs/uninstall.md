@@ -13,7 +13,7 @@
 
 ## What's left alone
 
-- your music library, including every audio file, `.m3u8`, `.lrc`, and `cover.jpg`
+- your music library, including every audio file, `.m3u8`, `.lrc`, `.elrc`, and `cover.jpg`
 - slskd's downloads folder
 - `/music-originals`
 - slskd and Navidrome, and their settings

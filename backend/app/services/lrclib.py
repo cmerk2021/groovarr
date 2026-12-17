@@ -1,4 +1,8 @@
-"""lrclib.net lyrics lookup (politely throttled)."""
+"""lrclib.net lyrics lookup (politely throttled).
+
+lrclib's ``syncedLyrics`` is line-level LRC only; word-level timings live in the ``lyricsfile`` YAML
+(``hasWordSync``), which is converted to Enhanced LRC here.
+"""
 
 from __future__ import annotations
 
@@ -7,13 +11,15 @@ from typing import Any, Protocol
 
 import httpx
 
+from app import __version__
+from app.services.enhanced_lrc import lyricsfile_to_lrc, parse_lyricsfile, strip_word_tags
 from app.services.errors import ServiceUnavailable
 from app.services.ratelimit import Throttle
 from app.utils.normalize import normalize, similarity
 
 SERVICE = "lrclib"
 BASE = "https://lrclib.net/api"
-USER_AGENT = "Groovarr/1.0 (https://github.com/groovarr/groovarr)"
+USER_AGENT = f"Groovarr/{__version__} (https://github.com/groovarr/groovarr)"
 
 
 @dataclass
@@ -21,9 +27,13 @@ class Lyrics:
     synced: str | None
     plain: str | None
     instrumental: bool = False
+    enhanced: str | None = None  # Enhanced LRC (word-level timings)
+    source: str = ""
 
     @property
     def status(self) -> str:
+        if self.enhanced:
+            return "enhanced"
         if self.synced:
             return "synced"
         if self.plain:
@@ -34,15 +44,28 @@ class Lyrics:
 
 
 class LyricsApi(Protocol):
-    async def lookup(self, artist: str, title: str, album: str, duration_s: int) -> Lyrics | None: ...
+    async def lookup(
+        self, artist: str, title: str, album: str, duration_s: int, isrc: str | None = None
+    ) -> Lyrics | None: ...
     async def aclose(self) -> None: ...
 
 
 def _to_lyrics(d: dict[str, Any]) -> Lyrics:
+    synced = d.get("syncedLyrics") or None
+    enhanced = None
+    if d.get("hasWordSync"):
+        doc = parse_lyricsfile(d.get("lyricsfile"))
+        if doc is not None:
+            enhanced, doc_synced = lyricsfile_to_lrc(doc)
+            synced = synced or doc_synced
+    if enhanced and not synced:
+        synced = strip_word_tags(enhanced)
     return Lyrics(
-        synced=(d.get("syncedLyrics") or None),
+        synced=synced,
         plain=(d.get("plainLyrics") or None),
         instrumental=bool(d.get("instrumental")),
+        enhanced=enhanced,
+        source=SERVICE,
     )
 
 
@@ -67,17 +90,23 @@ class LrclibClient:
             raise ServiceUnavailable(SERVICE, f"HTTP {r.status_code}", r.status_code)
         return r
 
-    async def lookup(self, artist: str, title: str, album: str, duration_s: int) -> Lyrics | None:
+    async def lookup(
+        self, artist: str, title: str, album: str, duration_s: int, isrc: str | None = None
+    ) -> Lyrics | None:
+        found: Lyrics | None = None
         r = await self._get(
             "/get",
             {"artist_name": artist, "track_name": title, "album_name": album, "duration": duration_s},
         )
         if r.status_code == 200:
-            return _to_lyrics(r.json())
-        # fall back to search, choosing a close match on title/artist/duration
+            found = _to_lyrics(r.json())
+            if found.enhanced or found.instrumental:
+                return found
+        # The exact record has no word timings (or there is no exact record): look through close matches,
+        # since another release of the same recording may be word-synced.
         r = await self._get("/search", {"artist_name": artist, "track_name": title})
         if r.status_code != 200:
-            return None
+            return found
         best: tuple[float, dict[str, Any]] | None = None
         for cand in r.json() or []:
             if abs((cand.get("duration") or 0) - duration_s) > 3:
@@ -85,8 +114,20 @@ class LrclibClient:
             score = similarity(normalize(cand.get("trackName")), normalize(title)) + similarity(
                 normalize(cand.get("artistName")), normalize(artist)
             )
-            if cand.get("syncedLyrics"):
+            if score < 1.6:
+                continue
+            if cand.get("hasWordSync"):
+                score += 0.5
+            elif cand.get("syncedLyrics"):
                 score += 0.2
-            if score >= 1.6 and (best is None or score > best[0]):
+            if best is None or score > best[0]:
                 best = (score, cand)
-        return _to_lyrics(best[1]) if best else None
+        if best is None:
+            return found
+        cand = _to_lyrics(best[1])
+        if found is None:
+            return cand
+        if cand.enhanced:
+            # keep the exact match's own line-synced/plain text, add the word timings
+            return Lyrics(found.synced or cand.synced, found.plain or cand.plain, False, cand.enhanced, SERVICE)
+        return found

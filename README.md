@@ -13,7 +13,7 @@ Groovarr then:
 1. finds matching files on Soulseek through slskd and scores them (lossless preferred),
 2. downloads the best match and checks it (decodes cleanly, right length, not fake lossless),
 3. files it as `/music/{Album Artist}/{Album}/{NN} {Title}.ext` and converts it to your library format,
-4. tags it from Spotify metadata, with cover art, [lrclib](https://lrclib.net) lyrics, and ReplayGain,
+4. tags it from Spotify metadata, with cover art, [lrclib](https://lrclib.net) lyrics (word-synced where available, with [lrc.red](https://lrc.red) as a fallback), and ReplayGain,
 5. starts a Navidrome scan.
 
 Day to day you only use the Groovarr web UI and Navidrome. You never need slskd's UI or the command line.

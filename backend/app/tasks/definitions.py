@@ -20,7 +20,9 @@ from app.services import library
 from app.services.errors import ServiceError, ServiceUnavailable
 from app.services.queue import create_request
 from app.services.spotify import SpotifyService, album_category, edition_key
-from app.services.tagging import TaggingError, write_lyrics_tag
+from app.services.lyrics import apply_to_file
+from app.services.lyrics_upgrade import run as lyrics_upgrade_scan
+from app.services.tagging import TaggingError
 from app.tasks.scheduler import TaskDef, TaskLog
 from app.utils.paths import PathTraversalError, safe_join
 
@@ -108,22 +110,21 @@ async def lyrics_recheck(ctx: AppContext, tlog: TaskLog) -> str | None:
             .order_by(LibraryTrack.lyrics_next_check)
             .limit(200)
         ).all()
-        jobs = [(lt.id, lt.path, lt.artist.split(", ")[0], lt.title, lt.album, lt.duration_ms, lt.lyrics_status)
-                for lt in rows]
+        isrcs = dict(db.execute(
+            select(Item.library_track_id, Item.isrc)
+            .where(Item.library_track_id.in_([lt.id for lt in rows]), Item.isrc.is_not(None))
+        ).all()) if rows else {}
+        jobs = [(lt.id, lt.path, lt.artist.split(", ")[0], lt.title, lt.album, lt.duration_ms, lt.lyrics_status,
+                 isrcs.get(lt.id)) for lt in rows]
     improved = 0
-    for lid, rel, artist, title, album, dur, status in jobs:
-        ly = await lookup_lyrics(ctx, artist, title, album, dur)
+    for lid, rel, artist, title, album, dur, status, isrc in jobs:
+        ly = await lookup_lyrics(ctx, artist, title, album, dur, isrc)
         new_status = ly.status if ly else "missing"
-        rank = {"missing": 0, "plain": 1, "instrumental": 2, "synced": 3}
-        better = rank.get(new_status, 0) > rank.get(status, 0)
+        better = library.LYRICS_RANK.get(new_status, 0) > library.LYRICS_RANK.get(status, 0)
         if better and ly is not None:
             try:
                 path = safe_join(music, rel)
-                text = ly.synced or ly.plain
-                if text and s.lyrics_mode in ("embed", "both"):
-                    await asyncio.to_thread(write_lyrics_tag, path, text)
-                if text and s.lyrics_mode in ("sidecar", "both"):
-                    path.with_suffix(".lrc").write_text(text, encoding="utf-8")
+                await asyncio.to_thread(apply_to_file, path, ly, s.lyrics_mode, s.lyrics_word_sync)
                 improved += 1
                 tlog.info("%s - %s: %s -> %s", artist, title, status, new_status)
             except (OSError, TaggingError, PathTraversalError) as exc:
@@ -310,8 +311,13 @@ TASKS: list[TaskDef] = [
             "Marks library tracks whose files disappeared as Missing (never touches files).", 86400, library_reconcile,
             min_interval=600),
     TaskDef("lyrics_recheck", "Lyrics re-check",
-            "Looks again for missing lyrics and upgrades plain to synced (daily, then weekly, then monthly).",
+            "Looks again for missing lyrics and upgrades plain to synced or word-synced (daily, then weekly, "
+            "then monthly).",
             6 * 3600, lyrics_recheck, min_interval=600),
+    TaskDef("lyrics_upgrade", "Word-synced lyrics scan",
+            "Scans the whole library and upgrades every song it can to word-synced Enhanced LRC (.elrc). "
+            "Runs only when you start it.",
+            30 * 86400, lyrics_upgrade_scan, min_interval=3600, manual_only=True),
     TaskDef("monitored_artists", "Monitored artists",
             "Checks monitored artists for new albums/EPs and queues them.", 12 * 3600, monitored_artists,
             min_interval=1800),

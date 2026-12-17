@@ -270,7 +270,7 @@ export interface LibraryTrack {
   lossy_source: boolean;
   status: "present" | "missing";
   adopted: boolean;
-  lyrics_status: "missing" | "plain" | "synced" | "instrumental";
+  lyrics_status: "missing" | "plain" | "synced" | "enhanced" | "instrumental";
   lyrics_next_check: string | null;
   extra_paths: string[];
   added_at: string | null;
@@ -455,6 +455,24 @@ export interface LogRecord {
   [key: string]: unknown;
 }
 
+export interface LyricsUpgrade {
+  /** pending = waiting for the user's decision (or interrupted); dismissed = declined; not_needed = fresh install */
+  state: "pending" | "running" | "done" | "dismissed" | "not_needed";
+  /** tracks a scan can still improve */
+  eligible: number;
+  /** tracks that already have word-synced lyrics */
+  enhanced: number;
+  total: number;
+  scanned: number;
+  upgraded: number;
+  improved: number;
+  failed: number;
+  resumable?: boolean;
+  /** why a scan cannot start (lyrics off, word sync off) */
+  blocked: string | null;
+  finished_at: string | null;
+}
+
 export type LibraryFormat = "mp3_320" | "mp3_v0" | "aac_256" | "opus_160" | "flac" | "keep" | "custom";
 export type LyricsMode = "both" | "embed" | "sidecar" | "off";
 
@@ -486,6 +504,7 @@ export interface Settings {
   replaygain_enabled: boolean;
   replaygain_target: number;
   lyrics_mode: LyricsMode;
+  lyrics_word_sync: boolean;
   retag_existing: boolean;
   archive_originals: boolean;
   delete_originals: boolean;
@@ -697,6 +716,11 @@ export const api = {
   requeue: (id: number) => post<Ok>(`/library/${id}/requeue`),
   upgrade: (id: number) => post<Ok>(`/library/${id}/upgrade`),
   forget: (id: number) => del<Ok>(`/library/${id}`),
+
+  // word-synced lyrics upgrade
+  lyricsUpgrade: () => get<LyricsUpgrade>("/lyrics/upgrade"),
+  startLyricsUpgrade: () => post<LyricsUpgrade>("/lyrics/upgrade/start"),
+  dismissLyricsUpgrade: () => post<LyricsUpgrade>("/lyrics/upgrade/dismiss"),
 
   // file browser
   filesList: (path: string) => get<{ path: string; entries: FileEntry[] }>(`/files/list${qs({ path })}`),

@@ -11,7 +11,8 @@ from app.core.config import AppSettings, Env
 from app.core.logging import get_logger, set_level
 from app.core.security import SecretBox
 from app.services.health import HealthMonitor
-from app.services.lrclib import LrclibClient, LyricsApi
+from app.services.lrclib import LyricsApi
+from app.services.lyrics import LyricsService
 from app.services.navidrome import NavidromeApi, NavidromeClient
 from app.services.ratelimit import SearchLimiter
 from app.services.settings_store import SettingsStore
@@ -67,7 +68,9 @@ class AppContext:
         self.navidrome: NavidromeApi = make_client("navidrome", s, env, self._mocks.get("navidrome"))
         self.spotify_api: SpotifyApi = make_client("spotify", s, env, self._mocks.get("spotify"))
         self.spotify = SpotifyService(self.spotify_api, s.spotify_market)
-        self.lyrics: LyricsApi = self._mocks.get("lrclib") or LrclibClient()
+        self.lyrics: LyricsApi = self._mocks.get("lrclib") or LyricsService(
+            word_sync=lambda: self.settings.current.lyrics_word_sync
+        )
         self.engine: QueueEngine | None = None
         self.scheduler: Scheduler | None = None
         self.scans: ScanDebouncer | None = None

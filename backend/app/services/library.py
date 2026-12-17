@@ -157,13 +157,17 @@ def upsert_library_track(
     return lt
 
 
+# Quality order used to decide whether new lyrics are an improvement.
+LYRICS_RANK = {"missing": 0, "plain": 1, "instrumental": 2, "synced": 3, "enhanced": 4}
+
+
 def next_lyrics_check(added_at, status: str, now=None):  # type: ignore[no-untyped-def]
     """Daily for 2 weeks after adding, then weekly until ~2 months, then monthly. Never gives up.
 
-    Synced lyrics (or instrumental) need no further checks.
+    Synced (line- or word-level) lyrics and instrumentals need no further checks.
     """
     now = now or utcnow()
-    if status in ("synced", "instrumental"):
+    if status in ("synced", "enhanced", "instrumental"):
         return None
     age = now - added_at
     if age < timedelta(days=14):

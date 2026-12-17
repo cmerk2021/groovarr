@@ -8,6 +8,7 @@ import { api, type AppStatus, type ServiceHealth } from "../api";
 import { Alert } from "../dh/alert";
 import { Badge } from "../dh/badge";
 import { useLiveState } from "./events";
+import { LyricsUpgradeGate } from "./LyricsUpgrade";
 import { useToast } from "./toast";
 
 const NAV_GROUPS: { title: string; items: { to: string; label: string; badge?: "active" | "approvals" }[] }[] = [
@@ -190,6 +191,7 @@ export function Layout({ children, username, mock }: { children: ReactNode; user
             </Alert>
           </div>
         )}
+        <LyricsUpgradeGate />
         <main key={location.pathname} className="flex-1 overflow-y-auto">
           <div className="mx-auto max-w-7xl p-4 md:p-6">{children}</div>
         </main>

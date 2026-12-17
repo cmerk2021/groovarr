@@ -55,6 +55,7 @@ The slskd **Test** button shows which path slskd uses.
 | `REPLAYGAIN_TARGET` | `-14` | Loudness target in LUFS |
 | `FOLDER_PATTERN` | `{albumartist}/{album}/{discfolder}/{track} {title}` | How the library is laid out |
 | `LYRICS_MODE` | `both` | `both`, `embed`, `sidecar`, or `off` |
+| `LYRICS_WORD_SYNC` | `true` | Save word-synced lyrics as `.elrc` when available (see [Features](features.md)) |
 | `MIN_FREE_GB` | `5` | Stop starting new downloads below this much free space |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, or `ERROR` |
 | `GROOVARR_COOKIE_SECURE` | `auto` | `auto` marks the login cookie Secure when you use HTTPS, including behind a proxy |

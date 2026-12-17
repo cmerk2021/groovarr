@@ -325,9 +325,9 @@ export function FormatSelect({ payload, draft }: { payload: SettingsPayload; dra
 export function LyricsSelect({ draft }: { draft: DraftApi }) {
   return (
     <select className="input" value={String(draft.value("lyrics_mode"))} onChange={(e) => draft.set("lyrics_mode", e.target.value)}>
-      <option value="both">Embed in file and .lrc sidecar</option>
+      <option value="both">Embed in file and .lrc/.elrc sidecar</option>
       <option value="embed">Embed in file only</option>
-      <option value="sidecar">.lrc sidecar only</option>
+      <option value="sidecar">.lrc/.elrc sidecar only</option>
       <option value="off">Off</option>
     </select>
   );
@@ -342,7 +342,7 @@ export function LibraryBasics({ payload, draft }: { payload: SettingsPayload; dr
       >
         <FormatSelect payload={payload} draft={draft} />
       </Field>
-      <Field label="Lyrics (lrclib)" help="Synced lyrics preferred, plain lyrics as fallback.">
+      <Field label="Lyrics (lrclib, lrc.red)" help="Word-synced preferred, then line-synced, then plain. lrc.red is the fallback source.">
         <LyricsSelect draft={draft} />
       </Field>
       <div className="md:col-span-2">

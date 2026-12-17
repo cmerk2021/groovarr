@@ -15,6 +15,7 @@ import {
   useDraft,
   type DraftApi,
 } from "../components/SettingsForms";
+import { LyricsUpgradePanel } from "../components/LyricsUpgrade";
 import { useToast } from "../components/toast";
 import { ErrorBox, Field, PageHeader, PageLoader, Spinner, Tabs, Toggle } from "../components/ui";
 
@@ -158,10 +159,18 @@ function LibraryTab({ payload, draft }: { payload: SettingsPayload; draft: Draft
         </Full>
       </Section>
       <Section title="Tags, lyrics and loudness">
-        <Field label="Lyrics (lrclib)">
+        <Field label="Lyrics (lrclib, lrc.red)">
           <LyricsSelect draft={draft} />
         </Field>
-        <div />
+        <BoolToggle
+          draft={draft}
+          k="lyrics_word_sync"
+          label="Word-synced lyrics (.elrc)"
+          description="Save Enhanced LRC as .elrc when word timings exist. Navidrome reads it; the plain .lrc is replaced."
+        />
+        <Full>
+          <LyricsUpgradePanel />
+        </Full>
         <BoolToggle draft={draft} k="replaygain_enabled" label="Apply ReplayGain (rsgain)" />
         <Field label="ReplayGain target (LUFS)">
           <NumberInput draft={draft} k="replaygain_target" step={1} min={-30} max={-5} />

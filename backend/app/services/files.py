@@ -27,7 +27,7 @@ from app.utils.paths import PathTraversalError, ensure_within, safe_join, saniti
 
 log = get_logger("files")
 
-LYRICS_EXTS = frozenset({"lrc"})
+LYRICS_EXTS = frozenset({"lrc", "elrc"})
 IMAGE_EXTS = frozenset({"jpg", "jpeg", "png", "webp", "gif", "bmp"})
 PLAYLIST_EXTS = frozenset({"m3u8", "m3u"})
 TEXT_EXTS = frozenset({"txt", "nfo", "cue", "log", "md", "json"}) | LYRICS_EXTS | PLAYLIST_EXTS

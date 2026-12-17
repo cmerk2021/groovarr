@@ -77,7 +77,12 @@ async def test_full_flow(client: httpx.AsyncClient, tmp_env):
     track = music / "The Midnight Owls" / "Night Flight" / "02 Silver Lining.mp3"
     assert track.is_file()
     assert (track.parent / "cover.jpg").is_file()
-    assert track.with_suffix(".lrc").is_file()
+    assert track.with_suffix(".lrc").is_file() and not track.with_suffix(".elrc").exists()
+    # word-synced lyrics become .elrc (replacing .lrc); the embedded tag stays plain line-synced LRC
+    elrcs = list(music.rglob("*.elrc"))
+    assert elrcs, "expected at least one word-synced track (mock titles with len % 4 == 0)"
+    for e in elrcs:
+        assert "<" in e.read_text() and not e.with_suffix(".lrc").exists()
     m3u = (music / "Demo Mix.m3u8").read_text()
     assert "The Midnight Owls/Night Flight/02 Silver Lining.mp3" in m3u and not m3u.count("/music/")
     # originals removed from /downloads

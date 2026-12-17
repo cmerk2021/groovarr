@@ -96,7 +96,7 @@ export function EventsProvider({ children, enabled }: { children: ReactNode; ena
         }
         schedule(["status"]);
       });
-      es.addEventListener("task", () => schedule(["tasks"]));
+      es.addEventListener("task", () => schedule(["tasks"], ["lyrics-upgrade"], ["library"]));
       es.addEventListener("scan", () => schedule(["status"], ["tasks"]));
       es.onerror = () => {
         es?.close();

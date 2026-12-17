@@ -343,13 +343,24 @@ class MockNavidrome:
 
 
 class MockLrclib:
+    """Titles whose length is a multiple of 4 get word-synced lyrics; of 3, plain only; else line-synced."""
+
     async def aclose(self) -> None:
         return None
 
-    async def lookup(self, artist: str, title: str, album: str, duration_s: int) -> Lyrics | None:
+    async def lookup(
+        self, artist: str, title: str, album: str, duration_s: int, isrc: str | None = None
+    ) -> Lyrics | None:
         await asyncio.sleep(0.01)
         if "instrumental" in title.lower():
             return Lyrics(None, None, True)
+        if len(title) % 4 == 0:
+            return Lyrics(
+                f"[00:01.00] {title}\n[00:05.00] by {artist}",
+                f"{title}\nby {artist}",
+                enhanced=f"[00:01.00]<00:01.00>{title} <00:03.00>\n[00:05.00]<00:05.00>by <00:06.00>{artist} <00:08.00>",
+                source="mock",
+            )
         if len(title) % 3 == 0:
             return Lyrics(None, f"{title}\nplain lyrics line one\nplain lyrics line two")
         return Lyrics(

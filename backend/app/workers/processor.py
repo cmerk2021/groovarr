@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -17,6 +18,7 @@ from app.db.models import Download, Item, LibraryTrack, Request, utcnow
 from app.db.session import session_scope
 from app.services import library
 from app.services.audio import AudioError, AudioInfo, decode_check, probe, spectral_cutoff
+from app.services.enhanced_lrc import embed_text, write_sidecar
 from app.services.errors import ServiceError, ServiceUnavailable
 from app.services.lrclib import Lyrics
 from app.services.queue import add_history, transition
@@ -101,21 +103,20 @@ async def _mock_cover(tmp: Path) -> bytes:
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
-async def lookup_lyrics(ctx: AppContext, artist: str, title: str, album: str, duration_ms: int) -> Lyrics | None:
+async def lookup_lyrics(
+    ctx: AppContext, artist: str, title: str, album: str, duration_ms: int, isrc: str | None = None
+) -> Lyrics | None:
     try:
-        return await ctx.lyrics.lookup(artist, title, album, int(round(duration_ms / 1000)))
+        ly = await ctx.lyrics.lookup(artist, title, album, int(round(duration_ms / 1000)), isrc)
+        if ly is not None and ly.enhanced and not ctx.settings.current.lyrics_word_sync:
+            ly = replace(ly, enhanced=None)
+        return ly
     except ServiceError as exc:
         log.info("lyrics lookup failed: %s", exc)
         return None
     except Exception as exc:  # noqa: BLE001
         log.warning("lyrics lookup error: %s", exc)
         return None
-
-
-def lyrics_for_embed(ly: Lyrics | None) -> str | None:
-    if ly is None:
-        return None
-    return ly.synced or ly.plain
 
 
 async def _validate(ctx: AppContext, src: Path, duration_ms: int) -> AudioInfo:
@@ -209,7 +210,7 @@ async def process_item(ctx: AppContext, item_id: int) -> None:
         ly: Lyrics | None = None
         if s.lyrics_mode != "off":
             ly = await lookup_lyrics(ctx, (snap["artists"] or [snap["album_artist"]])[0], snap["title"],
-                                     snap["album"], snap["duration_ms"])
+                                     snap["album"], snap["duration_ms"], isrc)
         tags = TagData(
             title=snap["title"], artists=list(snap["artists"] or []), album=snap["album"],
             album_artist=snap["album_artist"], track_number=snap["track_number"], total_tracks=snap["total_tracks"],
@@ -217,7 +218,7 @@ async def process_item(ctx: AppContext, item_id: int) -> None:
             genres=genres, isrc=isrc, spotify_track_id=snap["spotify_track_id"],
             spotify_album_id=snap["spotify_album_id"],
         )
-        embed = lyrics_for_embed(ly) if s.lyrics_mode in ("embed", "both") else None
+        embed = embed_text(ly, s.lyrics_mode, s.lyrics_word_sync) if s.lyrics_mode in ("embed", "both") else None
         try:
             await asyncio.to_thread(write_tags, tmp_out, tags, cover, embed)
         except TaggingError as exc:
@@ -248,14 +249,14 @@ async def process_item(ctx: AppContext, item_id: int) -> None:
                 # upgrade to a different format: replace the old file
                 old_abs.unlink(missing_ok=True)
                 old_abs.with_suffix(".lrc").unlink(missing_ok=True)
+                old_abs.with_suffix(".elrc").unlink(missing_ok=True)
         dest.parent.mkdir(parents=True, exist_ok=True)
         staging = dest.with_name(f".{dest.name}.groovarr-tmp")
         shutil.copyfile(tmp_out, staging)
         os.replace(staging, dest)
-        lrc_written = False
-        if ly and s.lyrics_mode in ("sidecar", "both") and (ly.synced or ly.plain):
-            dest.with_suffix(".lrc").write_text(ly.synced or ly.plain or "", encoding="utf-8")
-            lrc_written = True
+        sidecar: Path | None = None
+        if ly and s.lyrics_mode in ("sidecar", "both"):
+            sidecar = write_sidecar(dest, ly, s.lyrics_word_sync)
         if cover and req_snap.get("destination_type") != "playlist":
             album_dir = library.album_dir_for(dest, item)
             cover_file = album_dir / ("cover.png" if cover[:4] == b"\x89PNG" else "cover.jpg")
@@ -294,7 +295,7 @@ async def process_item(ctx: AppContext, item_id: int) -> None:
             added = library.add_to_m3u8(db, env.music_dir, item, req, dest) if req.m3u8_name else False
             parts = [f"Saved to {relative_to_root(env.music_dir, dest)}"]
             if ly:
-                parts.append(f"lyrics: {ly.status}" + (" (.lrc)" if lrc_written else ""))
+                parts.append(f"lyrics: {ly.status}" + (f" ({sidecar.suffix})" if sidecar else ""))
             if archived:
                 parts.append("original archived")
             if added:

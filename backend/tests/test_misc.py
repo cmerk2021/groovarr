@@ -34,6 +34,7 @@ def test_lyrics_schedule_daily_weekly_monthly_never_gives_up():
     later = added + timedelta(days=400)
     assert next_lyrics_check(added, "missing", now=later) == later + timedelta(days=30)
     assert next_lyrics_check(added, "synced") is None
+    assert next_lyrics_check(added, "enhanced") is None
 
 
 def test_secret_box_roundtrip_and_key_file_mode(tmp_path):

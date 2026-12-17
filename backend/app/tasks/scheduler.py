@@ -57,6 +57,7 @@ class TaskDef:
     default_interval: int  # seconds
     func: TaskFunc
     min_interval: int = 60
+    manual_only: bool = False  # created disabled; only runs when triggered
 
 
 class Scheduler:
@@ -71,7 +72,7 @@ class Scheduler:
             for t in self.defs.values():
                 row = db.get(TaskState, t.name)
                 if row is None:
-                    db.add(TaskState(name=t.name, enabled=True, interval_seconds=t.default_interval,
+                    db.add(TaskState(name=t.name, enabled=not t.manual_only, interval_seconds=t.default_interval,
                                      next_run_at=utcnow() + timedelta(seconds=min(t.default_interval, 120))))
 
     def list(self) -> list[dict[str, Any]]:

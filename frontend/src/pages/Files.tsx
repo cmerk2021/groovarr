@@ -489,6 +489,7 @@ function ImageViewer({ entry, onClose }: { entry: FileEntry; onClose: () => void
   );
 }
 
+const LRC_WORD_TIME = /<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g; // Enhanced LRC inline word stamps
 const LRC_TIME = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
 const LRC_META = /^\[(ar|ti|al|au|by|length|offset|re|ve|#):\s*(.*)\]$/i;
 
@@ -497,10 +498,11 @@ interface LyricLine {
   text: string;
 }
 
-function parseLrc(content: string): { meta: [string, string][]; lines: LyricLine[]; synced: boolean } {
+function parseLrc(content: string): { meta: [string, string][]; lines: LyricLine[]; synced: boolean; wordSynced: boolean } {
   const meta: [string, string][] = [];
   const lines: LyricLine[] = [];
   let synced = false;
+  const wordSynced = new RegExp(LRC_WORD_TIME.source).test(content);
   for (const raw of content.split(/\r?\n/)) {
     const line = raw.trim();
     const m = line.match(LRC_META);
@@ -509,14 +511,14 @@ function parseLrc(content: string): { meta: [string, string][]; lines: LyricLine
       continue;
     }
     const times = [...line.matchAll(LRC_TIME)];
-    const text = line.replace(LRC_TIME, "").trim();
+    const text = line.replace(LRC_TIME, "").replace(LRC_WORD_TIME, "").replace(/\s{2,}/g, " ").trim();
     if (times.length) {
       synced = true;
       for (const t of times) lines.push({ time: `${t[1].padStart(2, "0")}:${t[2]}`, text });
     } else lines.push({ time: null, text });
   }
   while (lines.length && !lines[lines.length - 1].text) lines.pop();
-  return { meta, lines, synced };
+  return { meta, lines, synced, wordSynced };
 }
 
 const META_LABELS: Record<string, string> = { ar: "Artist", ti: "Title", al: "Album", au: "Author", by: "LRC by", length: "Length" };
@@ -533,7 +535,9 @@ function TextViewer({ entry, lyrics, onClose }: { entry: FileEntry; lyrics: bool
         <span className="flex items-center gap-2">
           {lyrics ? <MicVocal className="h-4 w-4 text-amber-300" /> : <FileText className="h-4 w-4 text-slate-400" />}
           <span className="truncate">{entry.name}</span>
-          {parsed && <Badge tone={parsed.synced ? "green" : "blue"}>{parsed.synced ? "synced" : "plain"}</Badge>}
+          {parsed && <Badge tone={parsed.synced ? "green" : "blue"}>
+              {parsed.wordSynced ? "word-synced" : parsed.synced ? "synced" : "plain"}
+            </Badge>}
         </span>
       }
     >

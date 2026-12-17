@@ -7,7 +7,7 @@ import { Badge, ConfirmButton, EmptyState, ErrorBox, PageHeader, PageLoader, Pag
 import { formatDuration, relativeTime } from "../lib/format";
 import { useDebounced } from "../lib/hooks";
 
-const LYRICS_TONE = { synced: "green", plain: "blue", instrumental: "violet", missing: "slate" } as const;
+const LYRICS_TONE = { enhanced: "green", synced: "green", plain: "blue", instrumental: "violet", missing: "slate" } as const;
 
 export function LibraryPage() {
   const [search, setSearch] = useState("");
@@ -70,7 +70,8 @@ export function LibraryPage() {
             </select>
             <select className="input !w-auto" value={lyrics} onChange={(e) => { setLyrics(e.target.value); reset(); }}>
               <option value="">Any lyrics</option>
-              <option value="synced">Synced lyrics</option>
+              <option value="enhanced">Word-synced lyrics</option>
+              <option value="synced">Line-synced lyrics</option>
               <option value="plain">Plain lyrics</option>
               <option value="missing">No lyrics</option>
               <option value="instrumental">Instrumental</option>

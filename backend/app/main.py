@@ -20,6 +20,7 @@ from app.core.logging import get_logger, setup_logging
 from app.core.security import CSRF_HEADER, SecretBox
 from app.db.migrate import upgrade_to_head
 from app.db.session import init_engine, session_scope
+from app.services import lyrics_upgrade
 from app.services.settings_store import SettingsStore
 
 log = get_logger("main")
@@ -80,6 +81,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     ctx.scans = ScanDebouncer(ctx)
     ctx.scheduler = Scheduler(ctx, TASKS)
     ctx.scheduler.ensure_rows()
+    lyrics_upgrade.init_state()
     ctx.health.check_disks()
     loops: list[asyncio.Task[None]] = []
     if not env.disable_workers:

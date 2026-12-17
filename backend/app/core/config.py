@@ -128,6 +128,7 @@ class AppSettings(BaseModel):
     replaygain_enabled: bool = True
     replaygain_target: float = Field(default=-14.0, ge=-30, le=-5)
     lyrics_mode: LyricsMode = "both"
+    lyrics_word_sync: bool = True  # write word-synced lyrics as Enhanced LRC (.elrc) when available
     retag_existing: bool = False
     archive_originals: bool = False
     delete_originals: bool = True
@@ -203,6 +204,7 @@ ENV_SEED_MAP: dict[str, str] = {
     "REPLAYGAIN_TARGET": "replaygain_target",
     "FOLDER_PATTERN": "folder_pattern",
     "LYRICS_MODE": "lyrics_mode",
+    "LYRICS_WORD_SYNC": "lyrics_word_sync",
     "MIN_FREE_GB": "min_free_gb",
     "LOG_LEVEL": "log_level",
 }

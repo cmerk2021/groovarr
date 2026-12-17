@@ -22,6 +22,26 @@
 - **Already-in-library check.** Groovarr looks for the Spotify ID first, then for the file path it would have
   created. Tracks you already have are never downloaded again.
 
+**Lyrics**
+
+- **Word-synced lyrics.** When word timings exist, Groovarr saves them as Enhanced LRC in a `.elrc` file next to the
+  track (replacing the `.lrc`). [Navidrome](https://www.navidrome.org/) reads `.elrc` ahead of `.lrc` by default,
+  so clients that support it can highlight lyrics word by word. Songs without word timings keep a plain `.lrc`.
+  Turn this off with `LYRICS_WORD_SYNC=false` or in Settings → Library.
+- **Sources.** [lrclib](https://lrclib.net) is the primary source (including its word-synced records). If lrclib has
+  no lyrics, or none with word timings, [lrc.red](https://lrc.red) is tried next, looked up by ISRC when Spotify
+  provides one. The first source that has word timings wins; line-synced beats plain.
+- **Embedded tags.** In `both` mode the file's lyrics tag holds ordinary line-synced LRC, because many players show
+  the `<00:01.23>` word stamps as text. In `embed`-only mode there is no sidecar to carry the word timings, so the
+  tag holds the Enhanced LRC instead.
+- **Upgrading an existing library.** The first time Groovarr 1.1 starts on a library that already has tracks, it asks
+  whether to scan the whole library and upgrade every song it can to `.elrc`. The scan runs in the background, is
+  throttled to be polite to the lyric services (a large library takes a while), and resumes where it left off if
+  Groovarr restarts. Choosing "Not now" is fine: you can run it any time from Settings → Library, or from the
+  Tasks page ("Word-synced lyrics scan"). It also renames any existing `.lrc` that already contains word stamps.
+  The daily/weekly/monthly lyrics re-check still looks for missing and plain lyrics and picks up word-synced
+  lyrics when it finds them; run the scan again to re-check songs that only have line-synced lyrics.
+
 **Keeping things running**
 
 - **Handles outages.** Groovarr watches slskd, Navidrome, and Spotify. If one goes down, anything that needs it
@@ -33,7 +53,7 @@
 
 **Managing your library**
 
-- **File browser.** Open artist, album, disc, and playlist folders under `/music`. View `.lrc` lyrics, cover images,
+- **File browser.** Open artist, album, disc, and playlist folders under `/music`. View `.lrc` and `.elrc` lyrics, cover images,
   and audio metadata (stream info, tags, embedded art). You can delete files or whole folders. That also removes
   the tracks from Groovarr's library, so they don't show up as Missing, and cleans up `.m3u8` entries. A side panel
   shows disk usage per artist and album, and how full the disk is overall.
