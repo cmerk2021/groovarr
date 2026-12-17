@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, FolderOpen, ListMusic, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderOpen, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ALL_STATES, api, type ItemState, type RequestSummary } from "../api";
@@ -14,6 +14,7 @@ import {
   PageLoader,
   Pager,
   ProgressBar,
+  Badge,
   STATE_STYLES,
   Spinner,
   Tabs,
@@ -53,9 +54,9 @@ export function QueuePage() {
         subtitle={
           <div className="flex flex-wrap gap-1.5 mt-1">
             {ALL_STATES.filter((s) => counts[s]).map((s) => (
-              <span key={s} className={`chip ${STATE_STYLES[s].cls}`}>
+              <Badge key={s} tone={STATE_STYLES[s].tone}>
                 {STATE_STYLES[s].label}: {counts[s]}
-              </span>
+              </Badge>
             ))}
           </div>
         }
@@ -100,7 +101,7 @@ function RequestsView({ openRequest, onOpenItem }: { openRequest: string | null;
         Only requests with unfinished tracks
       </label>
       {q.data.requests.length === 0 ? (
-        <EmptyState title="Nothing queued yet" icon={<ListMusic className="h-10 w-10" />}>
+        <EmptyState title="Nothing queued yet">
           Search for an album, playlist or artist and queue it.
         </EmptyState>
       ) : (
@@ -176,9 +177,9 @@ function RequestCard({
               {(Object.entries(req.counts) as [ItemState, number][])
                 .filter(([s]) => s !== "completed")
                 .map(([s, n]) => (
-                  <span key={s} className={`chip ${STATE_STYLES[s]?.cls ?? ""}`}>
+                  <Badge key={s} tone={STATE_STYLES[s]?.tone}>
                     {STATE_STYLES[s]?.label ?? s} {n}
-                  </span>
+                  </Badge>
                 ))}
             </div>
           </div>
@@ -268,8 +269,11 @@ function ItemsView({ onOpenItem }: { onOpenItem: (id: number) => void }) {
             <button
               key={s}
               onClick={() => toggleState(s)}
-              className={`chip cursor-pointer border ${
-                states.has(s) ? `${STATE_STYLES[s].cls} border-current` : "border-base-600 text-slate-400 hover:text-slate-200"
+              aria-pressed={states.has(s)}
+              className={`chip cursor-pointer transition-colors ${
+                states.has(s)
+                  ? "bg-accent text-base-950"
+                  : "bg-base-800 text-muted ring-1 ring-inset ring-base-700 hover:text-fg"
               }`}
             >
               {STATE_STYLES[s].label}

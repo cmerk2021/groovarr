@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, CheckSquare, Eye, EyeOff, RotateCcw, Search, Trash2, UserX } from "lucide-react";
+import { Ban, Eye, EyeOff, RotateCcw, Search, Trash2, UserX } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, type ApprovalItem, type Candidate, type ItemSummary } from "../api";
@@ -23,7 +23,7 @@ export function ApprovalsPage() {
         subtitle="Matches that scored between the floor and the auto-download threshold. Pick the right file, or reject."
       />
       {q.data.items.length === 0 ? (
-        <EmptyState title="Nothing to review" icon={<CheckSquare className="h-10 w-10" />}>
+        <EmptyState title="Nothing to review">
           Low-confidence matches will show up here.
         </EmptyState>
       ) : (

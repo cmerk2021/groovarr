@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Disc3, Link2, ListMusic, Mic2, Search as SearchIcon, User } from "lucide-react";
+import { Link2, ListMusic, Search as SearchIcon } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type AlbumSimple, type Artist, type Track } from "../api";
@@ -101,7 +101,7 @@ export function HomePage() {
 }
 
 function ArtistGrid({ artists }: { artists: Artist[] }) {
-  if (!artists.length) return <EmptyState title="No artists found" icon={<User className="h-10 w-10" />} />;
+  if (!artists.length) return <EmptyState title="No artists found" />;
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
       {artists.map((a) => (
@@ -116,7 +116,7 @@ function ArtistGrid({ artists }: { artists: Artist[] }) {
 }
 
 export function AlbumGrid({ albums }: { albums: AlbumSimple[] }) {
-  if (!albums.length) return <EmptyState title="No albums found" icon={<Disc3 className="h-10 w-10" />} />;
+  if (!albums.length) return <EmptyState title="No albums found" />;
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
       {albums.map((a) => (
@@ -133,7 +133,7 @@ export function AlbumGrid({ albums }: { albums: AlbumSimple[] }) {
 }
 
 function TrackResults({ tracks }: { tracks: Track[] }) {
-  if (!tracks.length) return <EmptyState title="No tracks found" icon={<Mic2 className="h-10 w-10" />} />;
+  if (!tracks.length) return <EmptyState title="No tracks found" />;
   return (
     <div className="card divide-y divide-base-800">
       {tracks.map((t) => (

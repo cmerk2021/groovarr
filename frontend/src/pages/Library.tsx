@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpCircle, Library, ListMusic, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ArrowUpCircle, ListMusic, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api, type LibraryTrack } from "../api";
 import { useToast } from "../components/toast";
@@ -89,7 +89,7 @@ export function LibraryPage() {
                 <ErrorBox error={q.error} />
               </div>
             ) : q.data.tracks.length === 0 ? (
-              <EmptyState title="No tracks" icon={<Library className="h-10 w-10" />}>
+              <EmptyState title="No tracks">
                 Tracks Groovarr downloads or finds in /music appear here.
               </EmptyState>
             ) : (

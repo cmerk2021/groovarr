@@ -90,7 +90,7 @@ function TaskCard({ task }: { task: TaskInfo }) {
             <span className="font-medium text-slate-100">{task.title}</span>
             {task.running ? (
               <span className="flex items-center gap-1 text-xs text-accent">
-                <Spinner className="h-3 w-3" /> running
+                <Spinner size={12} /> running
               </span>
             ) : (
               task.last_status && <Badge tone={statusTone}>{task.last_status}</Badge>

@@ -186,7 +186,7 @@ function ServiceCard({
       <div className="flex items-center justify-between mb-3">
         <h3 className="font-semibold text-slate-100">{title}</h3>
         <button type="button" className="btn-secondary btn-sm" onClick={() => test.mutate()} disabled={test.isPending}>
-          {test.isPending ? <Spinner className="h-3.5 w-3.5" /> : <PlugZap className="h-3.5 w-3.5" />}
+          {test.isPending ? <Spinner size={14} /> : <PlugZap className="h-3.5 w-3.5" />}
           Test
         </button>
       </div>

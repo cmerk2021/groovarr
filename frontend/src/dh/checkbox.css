@@ -1,0 +1,45 @@
+.dh-check {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  color: var(--dh-fg, #171717);
+  font-size: 1em;
+  cursor: pointer;
+}
+.dh-check input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.dh-check span {
+  display: grid;
+  place-items: center;
+  width: 1.3em;
+  height: 1.3em;
+  border-radius: 0.36em;
+  background: var(--dh-well, #ededeb);
+  box-shadow: inset 0 0 0 1px var(--dh-edge, #d6d6d2);
+  transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.dh-check span::after {
+  content: "";
+  width: 0.6em;
+  height: 0.32em;
+  border-left: 0.13em solid var(--dh-on-accent, var(--dh-bg, #fff));
+  border-bottom: 0.13em solid var(--dh-on-accent, var(--dh-bg, #fff));
+  opacity: 0;
+  transform: translateY(-0.06em) rotate(-45deg);
+  transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.dh-check input:checked + span {
+  background: var(--dh-accent, var(--dh-fg, #171717));
+  box-shadow: none;
+}
+.dh-check input:checked + span::after {
+  opacity: 1;
+}
+.dh-check input:focus-visible + span {
+  outline: 2px solid var(--dh-faint, #8a8a8a);
+  outline-offset: 2px;
+}

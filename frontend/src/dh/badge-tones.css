@@ -1,0 +1,27 @@
+/* Extra tones for the dark theme, built from the same badge shape. */
+.dh-badge {
+  --tone: var(--dh-muted);
+  gap: 0.4em;
+  background: color-mix(in srgb, var(--tone) 14%, var(--dh-raised));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 28%, transparent);
+  color: color-mix(in srgb, var(--tone) 78%, var(--dh-fg));
+}
+.dh-badge--green { --tone: #34c46a; background: color-mix(in srgb, var(--tone) 14%, var(--dh-raised)); color: color-mix(in srgb, var(--tone) 78%, var(--dh-fg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 28%, transparent); }
+.dh-badge--blue { --tone: #5b8cff; background: color-mix(in srgb, var(--tone) 14%, var(--dh-raised)); color: color-mix(in srgb, var(--tone) 78%, var(--dh-fg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 28%, transparent); }
+.dh-badge--amber { --tone: #e8a317; }
+.dh-badge--red { --tone: #ef5a4c; }
+.dh-badge--violet { --tone: #9b7cf6; }
+.dh-badge--teal { --tone: #2bbfae; }
+.dh-badge--sky { --tone: #38b6f0; }
+.dh-badge--indigo { --tone: #7a86f5; }
+.dh-badge--orange { --tone: #f08a3c; }
+.dh-badge--zinc { --tone: #8a8f98; }
+.dh-badge-pulse {
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: currentColor;
+  animation: dh-badge-pulse 1.4s ease-in-out infinite;
+}
+@keyframes dh-badge-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .dh-badge-pulse { animation: none; } }

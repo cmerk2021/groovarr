@@ -1,0 +1,63 @@
+.dh-alert {
+  --hue: var(--dh-accent, #2563ff);
+  --line: color-mix(in srgb, var(--dh-fg, #171717) 9%, transparent);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 22px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--hue) 5%, var(--dh-raised, #fff));
+  color: var(--dh-fg, #171717);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--hue) 16%, var(--line)),
+    0 1px 2px color-mix(in srgb, var(--dh-fg, #171717) 10%, transparent);
+  animation: dh-alert-in 280ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.dh-alert::before {
+  content: "";
+  position: absolute;
+  inset: 10px auto 10px 10px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--hue);
+}
+.dh-alert[data-kind="good"] { --hue: #1fa750; }
+.dh-alert[data-kind="warn"] { --hue: #e39b0b; }
+.dh-alert[data-kind="bad"] { --hue: #d92d20; }
+.dh-alert > div { flex: 1; min-width: 0; }
+.dh-alert strong { display: block; font-weight: 500; letter-spacing: -0.01em; }
+.dh-alert p { margin: 0; color: var(--dh-muted, #5c5c5c); white-space: pre-line; }
+.dh-alert > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--dh-faint, #8a8a8a);
+  cursor: pointer;
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.dh-alert svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.dh-alert > button:active { transform: scale(0.96); }
+.dh-alert button:focus-visible { outline: 2px solid var(--dh-faint, #8a8a8a); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) {
+  .dh-alert > button:hover {
+    background: color-mix(in srgb, var(--dh-fg, #171717) 6%, transparent);
+    color: var(--dh-fg, #171717);
+  }
+}
+@keyframes dh-alert-in {
+  from { opacity: 0; filter: blur(4px); transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dh-alert { animation: none; }
+  .dh-alert > button { transition: none; }
+}

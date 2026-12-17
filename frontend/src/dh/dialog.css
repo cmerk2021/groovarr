@@ -1,0 +1,122 @@
+.dh-dialog {
+  --accent: var(--dh-accent, #2563ff);
+  --line: color-mix(in srgb, var(--dh-fg, #171717) 9%, transparent);
+  --ring: 0 0 0 1px var(--line), 0 1px 2px color-mix(in srgb, var(--dh-fg, #171717) 10%, transparent);
+  overflow: hidden;
+  width: 29.2308em;
+  max-width: calc(100% - 2.4615em);
+  max-height: calc(100% - 4em);
+  padding: 0;
+  border: 0;
+  border-radius: 1.0769em;
+  background: var(--dh-raised, #fff);
+  color: var(--dh-fg, #171717);
+  font-size: 14px;
+  line-height: 1.5385em;
+  text-align: left;
+  box-shadow: var(--ring), 0 14px 28px -14px rgb(0 0 0 / 0.35);
+}
+.dh-dialog[data-size="small"] { width: 26.1538em; }
+.dh-dialog[data-size="wide"] { width: 64em; }
+.dh-dialog[open] { animation: dh-dialog-in 240ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.dh-dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  animation: dh-dialog-fade 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.dh-dialog[data-closing] { animation: dh-dialog-out 200ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.dh-dialog[data-closing]::backdrop { animation: dh-dialog-fade 200ms cubic-bezier(0.23, 1, 0.32, 1) reverse both; }
+.dh-dialog form { display: flex; flex-direction: column; max-height: inherit; }
+.dh-dialog header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6em;
+  padding: 1.0769em 0.9em 1.0769em 1.2308em;
+}
+.dh-dialog h2 {
+  margin: 0;
+  font-size: 1.0769em;
+  font-weight: 500;
+  line-height: 1.5385em;
+  letter-spacing: -0.015em;
+}
+.dh-dialog header p { margin: 0.1538em 0 0; color: var(--dh-muted, #5c5c5c); }
+.dh-dialog-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.8462em;
+  height: 1.8462em;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5385em;
+  background: none;
+  color: var(--dh-faint, #8a8a8a);
+  cursor: pointer;
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.dh-dialog-x svg { width: 0.9231em; height: 0.9231em; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.dh-dialog-x:active { transform: scale(0.96); }
+.dh-dialog-x:focus-visible { outline: 2px solid var(--dh-faint, #8a8a8a); outline-offset: 1px; }
+.dh-dialog-body {
+  overflow-y: auto;
+  padding: 0 1.2308em 1.2308em;
+}
+.dh-dialog-body > :first-child { margin-top: 0; }
+.dh-dialog footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6154em;
+  padding: 0.7692em 0.9231em;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--dh-fg, #171717) 3%, var(--dh-raised, #fff));
+}
+.dh-dialog-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 2.4615em;
+  padding: 0 0.9231em;
+  border: 0;
+  border-radius: 0.6154em;
+  background: var(--dh-raised, #fff);
+  color: var(--dh-fg, #171717);
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: var(--ring);
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.dh-dialog-btn:is([data-tone="primary"], [data-tone="danger"]) {
+  --fill: var(--accent);
+  background: linear-gradient(color-mix(in srgb, var(--fill) 84%, #fff), var(--fill));
+  color: var(--dh-on-accent, #fff);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px color-mix(in srgb, var(--fill) 78%, #000), 0 1px 2px color-mix(in srgb, var(--dh-fg, #171717) 22%, transparent);
+}
+.dh-dialog-btn[data-tone="danger"] { --fill: #d92d20; color: #fff; }
+.dh-dialog-btn:active { transform: scale(0.97); }
+.dh-dialog-btn:focus-visible { outline: 2px solid var(--dh-faint, #8a8a8a); outline-offset: 1px; }
+@media (max-width: 480px) {
+  .dh-dialog, .dh-dialog[data-size="small"], .dh-dialog[data-size="wide"] {
+    width: 100%;
+    max-width: none;
+    margin-bottom: 0;
+    border-radius: 1.0769em 1.0769em 0 0;
+  }
+  .dh-dialog[open] { animation-name: dh-dialog-up; animation-duration: 320ms; }
+  .dh-dialog[data-closing] { animation-name: dh-dialog-down; }
+}
+@keyframes dh-dialog-in { from { opacity: 0; transform: translateY(0.9231em) scale(0.98); filter: blur(4px); } }
+@keyframes dh-dialog-out { to { opacity: 0; transform: translateY(0.4615em) scale(0.98); filter: blur(4px); } }
+@keyframes dh-dialog-up { from { transform: translateY(100%); } }
+@keyframes dh-dialog-down { to { transform: translateY(100%); } }
+@keyframes dh-dialog-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .dh-dialog[open] { animation: dh-dialog-fade 200ms both; }
+  .dh-dialog[data-closing] { animation: dh-dialog-fade 150ms reverse both; }
+  .dh-dialog-btn { transition: none; }
+}

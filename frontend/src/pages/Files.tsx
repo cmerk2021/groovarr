@@ -198,7 +198,7 @@ function DirChildren({ path, depth, filter = "", ...props }: TreeProps & { path:
   if (entries.length === 0) {
     if (depth === 0)
       return (
-        <EmptyState title={filter ? "No matching folders" : "Your music folder is empty"} icon={<FolderTree className="h-10 w-10" />}>
+        <EmptyState title={filter ? "No matching folders" : "Your music folder is empty"}>
           {filter ? "Try a different filter." : "Downloaded albums will appear here."}
         </EmptyState>
       );
@@ -816,7 +816,7 @@ function DeleteDialog({ entry, onClose, onDeleted }: { entry: FileEntry; onClose
             Cancel
           </button>
           <button className="btn-danger" onClick={() => del.mutate()} disabled={del.isPending || !p} autoFocus={false}>
-            {del.isPending ? <Spinner className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />} Delete permanently
+            {del.isPending ? <Spinner size={16} /> : <Trash2 className="h-4 w-4" />} Delete permanently
           </button>
         </div>
       </div>
