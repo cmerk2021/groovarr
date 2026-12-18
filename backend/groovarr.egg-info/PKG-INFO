@@ -1,6 +1,0 @@
-Metadata-Version: 2.4
-Name: groovarr
-Version: 2.1.0
-Summary: Soulseek (slskd) to Navidrome music acquisition and library manager
-License: MIT
-Requires-Python: >=3.12
