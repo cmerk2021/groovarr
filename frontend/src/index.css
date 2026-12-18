@@ -15,12 +15,12 @@
   --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent);
   --accent-soft-foreground: oklch(0.42 0.1 178);
 
-  --g-surface: oklch(1 0 0 / 0.62);
+  --g-surface: oklch(1 0 0 / 0.72);
   --g-surface-strong: oklch(1 0 0 / 0.82);
   --g-border: oklch(0.2 0 0 / 0.1);
   --g-highlight: oklch(1 0 0 / 0.9);
   --g-shadow: 0 8px 30px oklch(0.2 0.02 250 / 0.1);
-  --g-blur: 18px;
+  --g-blur: 6px;
   --g-bg-base: oklch(0.97 0.005 240);
   --g-bg-glow: 0.5;
 }
@@ -32,12 +32,12 @@
   --accent-soft: color-mix(in oklab, var(--accent) 16%, transparent);
   --accent-soft-foreground: oklch(0.84 0.1 178);
 
-  --g-surface: oklch(0.24 0.012 250 / 0.55);
+  --g-surface: oklch(0.24 0.012 250 / 0.68);
   --g-surface-strong: oklch(0.2 0.012 250 / 0.82);
   --g-border: oklch(1 0 0 / 0.09);
   --g-highlight: oklch(1 0 0 / 0.14);
   --g-shadow: 0 10px 40px oklch(0 0 0 / 0.35);
-  --g-blur: 20px;
+  --g-blur: 6px;
   --g-bg-base: oklch(0.16 0.012 250);
   --g-bg-glow: 0.55;
 }
@@ -54,8 +54,8 @@ body { background: var(--g-bg-base); font-family: ui-sans-serif, system-ui, -app
 .glass {
   position: relative;
   background: var(--g-surface);
-  -webkit-backdrop-filter: blur(var(--g-blur)) saturate(1.5);
-  backdrop-filter: blur(var(--g-blur)) saturate(1.5);
+  -webkit-backdrop-filter: blur(var(--g-blur));
+  backdrop-filter: blur(var(--g-blur));
   border: 1px solid var(--g-border);
   box-shadow: var(--g-shadow), inset 0 1px 0 var(--g-highlight);
   color: var(--foreground);
@@ -66,8 +66,8 @@ body { background: var(--g-bg-base); font-family: ui-sans-serif, system-ui, -app
 
 /* HeroUI overlays and cards pick up the glass look */
 .popover, .drawer__dialog, .modal__dialog, .dropdown__popover, .select__popover, .tooltip, .card {
-  -webkit-backdrop-filter: blur(var(--g-blur)) saturate(1.5);
-  backdrop-filter: blur(var(--g-blur)) saturate(1.5);
+  -webkit-backdrop-filter: blur(var(--g-blur));
+  backdrop-filter: blur(var(--g-blur));
 }
 .popover, .drawer__dialog, .modal__dialog, .dropdown__popover, .select__popover {
   background: var(--g-surface-strong) !important;
@@ -82,7 +82,6 @@ body { background: var(--g-bg-base); font-family: ui-sans-serif, system-ui, -app
   position: absolute;
   width: 70vmax; height: 70vmax;
   border-radius: 50%;
-  filter: blur(80px);
   opacity: var(--g-bg-glow);
   transition: --bg-c1 1.2s ease, --bg-c2 1.2s ease, --bg-c3 1.2s ease;
   will-change: transform;
