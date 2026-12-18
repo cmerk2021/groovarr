@@ -224,7 +224,7 @@ function EntryRow({ entry: e, depth, expanded, onToggle, onOpen, onDelete }: Tre
       style={{ paddingLeft: `${depth * 1.25 + 0.25}rem` }}
     >
       <Button variant="ghost" size="sm"
-        className={`flex flex-1 min-w-0 items-center gap-2 py-1.5 text-left text-sm ${viewable ? "" : "cursor-default"}`}
+        className={`flex flex-1 min-w-0 items-center justify-start gap-2 py-1.5 text-left text-sm ${viewable ? "" : "cursor-default"}`}
         onPress={() => (isDir ? onToggle(e.path) : onOpen(e))}
         aria-label={isDir ? e.path : viewable ? `Open ${e.name}` : e.name}
       >
@@ -409,7 +409,7 @@ function FolderBars({
           <li key={f.path}>
             <div className="group flex items-center gap-1">
               <Button
-                className="flex-1 min-w-0 rounded px-1.5 py-1 text-left hover:bg-default/50"
+                className="flex h-auto flex-1 min-w-0 flex-col items-stretch justify-start rounded px-1.5 py-1 text-left hover:bg-default/50"
                 onPress={() => (canDrill ? onDrill(f.path) : onReveal(f.path))}
                 aria-label={`${f.path}\n${formatBytes(f.bytes)} · ${plural(f.files, "file")} · ${share}% of this folder`}
               >
