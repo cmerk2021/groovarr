@@ -62,7 +62,7 @@ Discover asks [ListenBrainz](https://listenbrainz.org/) (similar artists, popula
 [MusicBrainz](https://musicbrainz.org/) (artist ids, release groups) for ideas, then looks each one up on Spotify.
 Spotify is still the only source for tags and downloads, and the only place Groovarr uses another metadata source.
 No accounts or API keys are needed. Groovarr is a polite client: one daily background task, at most one
-MusicBrainz request per second with the user agent `Groovarr/2.0 (+https://github.com/cmerk2021/groovarr)`, throttled
+MusicBrainz request per second with the user agent `Groovarr/2.1 (+https://github.com/cmerk2021/groovarr)`, throttled
 ListenBrainz calls, and Spotify lookups at a lower priority than your own searches. Results are cached; pages
 never call these services. Nothing about your library leaves your server except artist names used as search terms.
 

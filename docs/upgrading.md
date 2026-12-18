@@ -27,7 +27,7 @@ subcommands are unchanged.
 3. If anything fails, the backup is restored automatically, the old schema is kept, and Groovarr starts anyway
    with an error banner explaining what happened. (If the backup itself can't be written, the migration is not
    attempted.)
-4. The app version (2.0.0) and schema version are recorded in the database and shown on the **About** page.
+4. The app version (2.1.0) and schema version are recorded in the database and shown on the **About** page.
 
 New settings default to values that change no existing behavior: Discover is **off**, the theme is dark, and the
 dashboard is simply a new front page. The first time each admin signs in after upgrading they see a short

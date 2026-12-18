@@ -114,7 +114,7 @@ async def test_v2_api_surface_flags_about_and_discover(client):
     from app.core.context import get_ctx
 
     r = (await client.get("/api/auth/status")).json()
-    assert r["flags"] is None and r["upgrade_error"] is None and r["app_version"] == "2.0.0"
+    assert r["flags"] is None and r["upgrade_error"] is None and r["app_version"] == "2.1.0"
     await client.post("/api/auth/setup-admin", json={"username": "admin", "password": "password123"})
     # a brand-new v2 install is not shown the "Welcome to v2" intro
     assert (await client.get("/api/auth/status")).json()["flags"] == {"v2_intro_seen": True, "v2_wizard_done": True}
@@ -122,7 +122,7 @@ async def test_v2_api_surface_flags_about_and_discover(client):
     assert r.json()["flags"]["v2_intro_seen"] is False
 
     about = (await client.get("/api/about")).json()
-    assert about["app_version"] == "2.0.0" and about["schema_version"] == 2 and about["schema_revision"] == "0002_v2"
+    assert about["app_version"] == "2.1.0" and about["schema_version"] == 2 and about["schema_revision"] == "0002_v2"
     assert about["first_v2_start"]
 
     # settings: new keys exist with inert defaults; existing ones untouched

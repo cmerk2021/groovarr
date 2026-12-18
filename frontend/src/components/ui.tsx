@@ -258,13 +258,13 @@ export function Toggle({
 }) {
   return (
     <Switch isSelected={checked} onChange={onChange} isDisabled={disabled} className="items-start">
-      <Switch.Control>
-        <Switch.Thumb />
-      </Switch.Control>
       <Switch.Content>
+        <Switch.Control>
+          <Switch.Thumb />
+        </Switch.Control>
         <Label>{label}</Label>
-        {description && <Description>{description}</Description>}
       </Switch.Content>
+      {description && <Description>{description}</Description>}
     </Switch>
   );
 }
@@ -284,10 +284,12 @@ export function CheckboxField({
 }) {
   return (
     <Checkbox isSelected={checked} onChange={onChange} isDisabled={disabled} aria-label={title ?? (typeof label === "string" ? label : "Select")}>
-      <Checkbox.Control>
-        <Checkbox.Indicator />
-      </Checkbox.Control>
-      {label && <Checkbox.Content>{label}</Checkbox.Content>}
+      <Checkbox.Content>
+        <Checkbox.Control>
+          <Checkbox.Indicator />
+        </Checkbox.Control>
+        {label}
+      </Checkbox.Content>
     </Checkbox>
   );
 }

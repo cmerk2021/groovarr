@@ -409,7 +409,8 @@ function FolderBars({
           <li key={f.path}>
             <div className="group flex items-center gap-1">
               <Button
-                className="flex h-auto flex-1 min-w-0 flex-col items-stretch justify-start rounded px-1.5 py-1 text-left hover:bg-default/50"
+                variant="ghost"
+                className="flex h-auto flex-1 min-w-0 flex-col items-stretch justify-start rounded bg-transparent px-1.5 py-1 text-left hover:bg-default/50"
                 onPress={() => (canDrill ? onDrill(f.path) : onReveal(f.path))}
                 aria-label={`${f.path}\n${formatBytes(f.bytes)} · ${plural(f.files, "file")} · ${share}% of this folder`}
               >
