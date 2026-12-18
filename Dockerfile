@@ -38,7 +38,7 @@ RUN python -m venv /opt/venv && /opt/venv/bin/pip install -r /tmp/requirements.t
 # 4) Runtime ------------------------------------------------------------------
 FROM python:${PYTHON_VERSION}-slim-${DEBIAN_RELEASE}
 LABEL org.opencontainers.image.title="Groovarr" \
-      org.opencontainers.image.version="2.0.0" \
+      org.opencontainers.image.version="2.1.0" \
       org.opencontainers.image.description="Soulseek (slskd) to Navidrome music acquisition and library manager" \
       org.opencontainers.image.licenses="MIT"
 

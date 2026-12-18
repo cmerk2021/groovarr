@@ -153,7 +153,7 @@ export function SettingsPage() {
       </div>
 
       {draft.dirty && (
-        <div className="fixed bottom-3 left-3 right-3 lg:left-[16.5rem] z-30 glass glass-strong rounded-2xl px-4 py-3 flex items-center justify-end gap-2 pop-in">
+        <div className="!fixed bottom-3 left-3 right-3 lg:left-[16.5rem] z-30 glass glass-strong rounded-2xl px-4 py-3 flex items-center justify-end gap-2 pop-in">
           <span className="text-sm text-muted mr-auto">You have unsaved changes.</span>
           <Button variant="ghost" onPress={draft.reset}>
             <Undo2 className="h-4 w-4" /> Discard
