@@ -36,6 +36,7 @@ class NavidromeApi(Protocol):
     async def check(self) -> dict[str, Any]: ...
     async def start_scan(self) -> None: ...
     async def scan_status(self) -> dict[str, Any]: ...
+    async def stats(self) -> dict[str, Any]: ...
     async def aclose(self) -> None: ...
 
 
@@ -87,3 +88,12 @@ class NavidromeClient:
     async def scan_status(self) -> dict[str, Any]:
         body = await self._call("getScanStatus")
         return body.get("scanStatus") or {}
+
+    async def stats(self) -> dict[str, Any]:
+        """A few glanceable numbers for the dashboard: total songs and when the last scan finished."""
+        st = await self.scan_status()
+        return {
+            "total_songs": st.get("count"),
+            "last_scan": st.get("lastScan") or None,
+            "scanning": bool(st.get("scanning")),
+        }

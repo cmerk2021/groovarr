@@ -11,8 +11,10 @@ from app.core.config import AppSettings, Env
 from app.core.logging import get_logger, set_level
 from app.core.security import SecretBox
 from app.services.health import HealthMonitor
+from app.services.listenbrainz import ListenBrainzApi, ListenBrainzClient
 from app.services.lrclib import LyricsApi
 from app.services.lyrics import LyricsService
+from app.services.musicbrainz import MusicBrainzApi, MusicBrainzClient
 from app.services.navidrome import NavidromeApi, NavidromeClient
 from app.services.ratelimit import SearchLimiter
 from app.services.settings_store import SettingsStore
@@ -56,13 +58,22 @@ class AppContext:
         self.http = httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0), follow_redirects=True)
         self._mocks: dict[str, Any] = {}
         if env.mock_services:
-            from app.services.mock.clients import MockLrclib, MockNavidrome, MockSlskd, MockSpotifyApi
+            from app.services.mock.clients import (
+                MockListenBrainz,
+                MockLrclib,
+                MockMusicBrainz,
+                MockNavidrome,
+                MockSlskd,
+                MockSpotifyApi,
+            )
 
             self._mocks = {
                 "slskd": MockSlskd(env.downloads_dir),
                 "navidrome": MockNavidrome(),
                 "spotify": MockSpotifyApi(),
                 "lrclib": MockLrclib(),
+                "listenbrainz": MockListenBrainz(),
+                "musicbrainz": MockMusicBrainz(),
             }
         self.slskd: SlskdApi = make_client("slskd", s, env, self._mocks.get("slskd"))
         self.navidrome: NavidromeApi = make_client("navidrome", s, env, self._mocks.get("navidrome"))
@@ -71,6 +82,11 @@ class AppContext:
         self.lyrics: LyricsApi = self._mocks.get("lrclib") or LyricsService(
             word_sync=lambda: self.settings.current.lyrics_word_sync
         )
+        # Discover (v2): only touched by the daily "Discover refresh" task
+        self.listenbrainz: ListenBrainzApi = self._mocks.get("listenbrainz") or ListenBrainzClient()
+        self.musicbrainz: MusicBrainzApi = self._mocks.get("musicbrainz") or MusicBrainzClient()
+        self.upgrade_error: str | None = None  # set when the v2 database upgrade failed and was rolled back
+        self.dashboard: Any = None
         self.engine: QueueEngine | None = None
         self.scheduler: Scheduler | None = None
         self.scans: ScanDebouncer | None = None
@@ -101,9 +117,37 @@ class AppContext:
         for service, keys in CONNECTION_KEYS.items():
             if any(getattr(old, k) != getattr(new, k) for k in keys):
                 self._replace_client(service, new)
+        self._sync_discover(old, new)
         if old.min_free_gb != new.min_free_gb:
             self.health.check_disks()
         self.wake_workers()
+
+    def _sync_discover(self, old: AppSettings, new: AppSettings) -> None:
+        """Keep the Discover task in step with its settings.
+
+        Runs as a background task so it executes after the settings transaction has committed
+        (SQLite allows one writer; touching the tasks table inside it would block).
+        """
+        if self.scheduler is None:
+            return
+        interval = new.discover_refresh_hours * 3600 if old.discover_refresh_hours != new.discover_refresh_hours else None
+        kick = new.discover_enabled and not old.discover_enabled and self.upgrade_error is None
+        if interval is None and not kick:
+            return
+
+        async def apply() -> None:
+            try:
+                if interval is not None:
+                    self.scheduler.update("discover_refresh", None, interval)  # type: ignore[union-attr]
+                if kick:
+                    self.scheduler.trigger("discover_refresh")  # type: ignore[union-attr]
+            except Exception:  # noqa: BLE001  # pragma: no cover
+                log.exception("could not sync the Discover task with settings")
+
+        try:
+            self.spawn(apply())
+        except RuntimeError:  # no running loop (tests)
+            pass
 
     def _replace_client(self, service: str, s: AppSettings) -> None:
         if self.env.mock_services:
@@ -133,7 +177,7 @@ class AppContext:
     async def aclose(self) -> None:
         for task in list(self._bg):
             task.cancel()
-        for c in (self.slskd, self.navidrome, self.spotify_api, self.lyrics):
+        for c in (self.slskd, self.navidrome, self.spotify_api, self.lyrics, self.listenbrainz, self.musicbrainz):
             try:
                 await c.aclose()
             except Exception:  # noqa: BLE001

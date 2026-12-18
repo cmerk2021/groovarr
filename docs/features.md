@@ -1,5 +1,20 @@
 # Features
 
+**Dashboard and Discover (v2)**
+
+- **Dashboard.** The home page: library size, queue counts, downloads today, service health, a few Navidrome and
+  slskd numbers, what is downloading right now, items that need attention (with retry, re-queue, forget, watch and
+  approve actions), and a row of suggestions. The old search page is "Add music" in the sidebar, and its search box
+  also appears in the dashboard header.
+- **Discover.** Artist and album suggestions based on how many tracks of each artist you own, with the reason
+  ("Because you have Radiohead"). "Not interested" is remembered. Adding opens a small confirm popover with a
+  destination, an optional `.m3u8` playlist and, for artists, a Monitor toggle. Off until you enable it in
+  Settings → Discover.
+- **Previews.** The Spotify embed player on tracks, albums and suggestions (30 seconds unless you're logged in to
+  Spotify in that browser).
+- **Appearance.** Liquid-glass theme, dark by default, optional light theme, adaptive cover-art backgrounds, and a
+  Reduce effects option (also applied automatically on low-power devices and with `prefers-reduced-motion`).
+
 **Searching and queueing**
 
 - **Search-first home page.** Type a search, or paste a Spotify track, album, artist, or playlist link or URI.
@@ -47,8 +62,8 @@
 - **Handles outages.** Groovarr watches slskd, Navidrome, and Spotify. If one goes down, anything that needs it
   pauses (nothing is marked Failed) and picks up again when it's back. New downloads also pause when disk space is
   low. After a restart, in-progress downloads are matched back up with slskd.
-- **Scheduled tasks.** Watch retries, library reconcile, lyrics re-check, monitored artists, scans, stale cleanup,
-  and database backups. You can change the interval, turn each one off, run it now, and read its logs.
+- **Scheduled tasks.** Watch retries, library reconcile, lyrics re-check, monitored artists, Discover refresh, scans,
+  stale cleanup, and database backups. You can change the interval, turn each one off, run it now, and read its logs.
 - **Live updates.** The UI updates on its own through a single Server-Sent Events stream.
 
 **Managing your library**

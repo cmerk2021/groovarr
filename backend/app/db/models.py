@@ -262,3 +262,66 @@ class TaskState(Base):
     last_duration: Mapped[float | None] = mapped_column(Float, nullable=True)
     last_log: Mapped[str | None] = mapped_column(Text, nullable=True)
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+# --------------------------------------------------------------------------- v2 (additive)
+
+class AppMeta(Base):
+    """Key/value facts about this install: app version, schema version, upgrade backup, discover progress."""
+
+    __tablename__ = "app_meta"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class UserFlag(Base):
+    """Per-admin boolean flags (e.g. the "Welcome to v2" intro was seen)."""
+
+    __tablename__ = "user_flags"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class RecCandidate(Base):
+    """A cached, already Spotify-resolved recommendation (artist or album)."""
+
+    __tablename__ = "rec_candidates"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8))  # artist|album
+    spotify_id: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(512))
+    subtitle: Mapped[str | None] = mapped_column(String(512), nullable=True)  # album: the artist name
+    image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    spotify_artist_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reason: Mapped[str] = mapped_column(String(512), default="")
+    reason_artist: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    source: Mapped[str] = mapped_column(String(16), default="listenbrainz")
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    run_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    __table_args__ = (UniqueConstraint("kind", "spotify_id", name="uq_rec_kind_spotify"),)
+
+
+class RecDismissal(Base):
+    """"Not interested": never suggest this artist/album again (until the user resets dismissals)."""
+
+    __tablename__ = "rec_dismissals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    spotify_id: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(512), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    __table_args__ = (UniqueConstraint("kind", "spotify_id", name="uq_dismiss_kind_spotify"),)
+
+
+class MbArtistCache(Base):
+    """Artist name -> MusicBrainz id lookups (so the daily task rarely repeats them)."""
+
+    __tablename__ = "mb_artist_cache"
+    name_key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    mbid: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

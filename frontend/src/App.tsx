@@ -4,8 +4,12 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { api, onUnauthorized } from "./api";
 import { EventsProvider } from "./components/events";
 import { Layout } from "./components/Layout";
-import { EmptyState, ErrorBox, PageLoader } from "./components/ui";
+import { EmptyState, ErrorBox, Notice, PageLoader } from "./components/ui";
+import { useAppearance } from "./lib/appearance";
+import { AboutPage } from "./pages/About";
+import { DashboardPage } from "./pages/Dashboard";
 import { AlbumPage, ArtistPage, PlaylistPage, TrackPage } from "./pages/Detail";
+import { DiscoverPage } from "./pages/Discover";
 import { FilesPage } from "./pages/Files";
 import { HomePage } from "./pages/Home";
 import { LibraryPage } from "./pages/Library";
@@ -14,6 +18,18 @@ import { SettingsPage } from "./pages/Settings";
 import { LoginPage, SetupPage } from "./pages/Setup";
 import { LogsPage, TasksPage } from "./pages/System";
 import { ApprovalsPage, WantedPage } from "./pages/Wanted";
+
+/** Keeps the locally cached appearance in sync with the server-side settings (other devices, wizard). */
+function AppearanceSync() {
+  const { set } = useAppearance();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings, staleTime: 5 * 60_000 });
+  const s = settings.data?.settings;
+  useEffect(() => {
+    if (!s) return;
+    set({ theme: s.appearance_theme, reduce: s.appearance_reduce_effects, background: s.appearance_background });
+  }, [s?.appearance_theme, s?.appearance_reduce_effects, s?.appearance_background]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
 
 export function App() {
   const qc = useQueryClient();
@@ -32,26 +48,45 @@ export function App() {
     );
 
   const a = auth.data;
-  if (a.needs_admin) return <SetupPage auth={a} />;
+  const banner = a.upgrade_error ? (
+    <div className="max-w-xl mx-auto px-4 pt-6">
+      <Notice kind="bad" title="The v2 upgrade could not be completed">
+        {a.upgrade_error} Groovarr kept your previous database, so everything still works as in v1.
+      </Notice>
+    </div>
+  ) : null;
+  if (a.needs_admin)
+    return (
+      <>
+        {banner}
+        <SetupPage auth={a} />
+      </>
+    );
   if (!a.authenticated)
     return (
-      <Routes>
-        <Route path="*" element={<LoginPage />} />
-      </Routes>
+      <>
+        {banner}
+        <Routes>
+          <Route path="*" element={<LoginPage />} />
+        </Routes>
+      </>
     );
   if (!a.setup_complete) return <SetupPage auth={a} />;
 
   return (
     <EventsProvider enabled>
+      <AppearanceSync />
       <Routes>
         <Route path="/setup" element={<SetupPage auth={a} />} />
         <Route path="/login" element={<Navigate to="/" replace />} />
         <Route
           path="*"
           element={
-            <Layout username={a.username} mock={a.mock}>
+            <Layout auth={a}>
               <Routes>
-                <Route path="/" element={<HomePage />} />
+                <Route path="/" element={<DashboardPage />} />
+                <Route path="/add" element={<HomePage />} />
+                <Route path="/discover" element={<DiscoverPage />} />
                 <Route path="/artist/:id" element={<ArtistPage />} />
                 <Route path="/album/:id" element={<AlbumPage />} />
                 <Route path="/track/:id" element={<TrackPage />} />
@@ -64,6 +99,7 @@ export function App() {
                 <Route path="/tasks" element={<TasksPage />} />
                 <Route path="/logs" element={<LogsPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/about" element={<AboutPage />} />
                 <Route path="*" element={<EmptyState title="Page not found" />} />
               </Routes>
             </Layout>

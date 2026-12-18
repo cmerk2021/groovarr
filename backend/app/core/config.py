@@ -156,6 +156,17 @@ class AppSettings(BaseModel):
     scan_debounce: int = Field(default=60, ge=5, le=3600)
     scan_max_wait: int = Field(default=600, ge=30, le=86400)
 
+    # --- Discover (v2; off until the user opts in) ---
+    discover_enabled: bool = False
+    discover_refresh_hours: int = Field(default=24, ge=6, le=168)
+
+    # --- Appearance / dashboard (v2; defaults keep the app working as before) ---
+    appearance_theme: Literal["dark", "light", "system"] = "dark"
+    appearance_reduce_effects: bool = False
+    appearance_background: Literal["adaptive", "gradient", "solid"] = "adaptive"
+    dashboard_show_discover: bool = True
+    dashboard_discover_count: int = Field(default=12, ge=4, le=24)
+
     # --- Misc ---
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     setup_complete: bool = False

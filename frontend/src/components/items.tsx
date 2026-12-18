@@ -1,3 +1,4 @@
+import { Button, Chip, Table } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
@@ -15,7 +16,7 @@ import type { ReactNode } from "react";
 import { api, type Candidate, type ItemAction, type ItemState, type ItemSummary } from "../api";
 import { absoluteTime, basename, dirname, formatBytes, formatDuration, formatSeconds, formatSpeed, relativeTime } from "../lib/format";
 import { useToast } from "./toast";
-import { Badge, ConfirmButton, Cover, Drawer, ErrorBox, PageLoader, ProgressBar, Spinner, StateBadge } from "./ui";
+import { Badge, CheckboxField, ConfirmButton, Cover, Drawer, ErrorBox, PageLoader, ProgressBar, Spinner, StateBadge } from "./ui";
 
 const RETRYABLE: ItemState[] = ["failed", "unavailable", "cancelled", "watching"];
 const CANCELLABLE: ItemState[] = [
@@ -106,16 +107,15 @@ export function ItemActions({
             {content}
           </ConfirmButton>
         ) : (
-          <button
+          <Button variant="secondary" size="sm"
             key={a}
-            type="button"
-            title={meta.label}
-            className="btn-secondary btn-sm"
-            disabled={action.isPending}
-            onClick={() => action.mutate({ id: item.id, action: a })}
+            aria-label={meta.label}
+            
+            isDisabled={action.isPending}
+            onPress={() => action.mutate({ id: item.id, action: a })}
           >
             {content}
-          </button>
+          </Button>
         );
       })}
     </div>
@@ -132,16 +132,16 @@ export function ItemInfoLine({ item }: { item: ItemSummary }) {
         </Badge>
       )}
       {item.state === "failed" && item.error && (
-        <span className="text-red-300 truncate max-w-md" title={item.error}>
+        <span className="text-danger truncate max-w-md" title={item.error}>
           {item.failed_stage ? `[${item.failed_stage}] ` : ""}
           {item.error}
         </span>
       )}
       {item.state === "watching" && item.next_retry_at && (
-        <span className="text-teal-300">next try {relativeTime(item.next_retry_at)}</span>
+        <span className="text-success">next try {relativeTime(item.next_retry_at)}</span>
       )}
       {item.note && item.state !== "failed" && (
-        <span className="text-slate-400 truncate max-w-md" title={item.note}>
+        <span className="text-muted truncate max-w-md" title={item.note}>
           {item.note}
         </span>
       )}
@@ -156,11 +156,11 @@ export function StateCell({ item }: { item: ItemSummary }) {
       {item.state === "downloading" && (
         <div className="mt-1 flex items-center gap-2">
           <ProgressBar value={item.progress} />
-          <span className="text-[10px] tabular-nums text-slate-400">{Math.round(item.progress)}%</span>
+          <span className="text-[10px] tabular-nums text-muted">{Math.round(item.progress)}%</span>
         </div>
       )}
       {item.attempts > 1 && item.state !== "completed" && (
-        <div className="text-[10px] text-slate-500 mt-0.5">attempt {item.attempts}</div>
+        <div className="text-[10px] text-muted mt-0.5">attempt {item.attempts}</div>
       )}
     </div>
   );
@@ -183,68 +183,62 @@ export function ItemTable({
 }) {
   const allSelected = !!selected && items.length > 0 && items.every((i) => selected.has(i.id));
   return (
-    <div className="overflow-x-auto">
-      <table className="table-base">
-        <thead>
-          <tr>
-            {selected && (
-              <th className="w-8">
-                <input
-                  type="checkbox"
-                  className="accent-[#35c5a4]"
+    <Table>
+      <Table.ScrollContainer>
+        <Table.Content aria-label="Queue items">
+          <Table.Header>
+            {selected ? (
+              <Table.Column id="sel" className="w-8">
+                <CheckboxField
                   checked={allSelected}
                   onChange={() => onToggleAll?.(allSelected ? [] : items.map((i) => i.id))}
-                  aria-label="Select all"
+                  title="Select all"
                 />
-              </th>
+              </Table.Column>
+            ) : (
+              <Table.Column id="sel" className="hidden">{""}</Table.Column>
             )}
-            <th>Track</th>
-            {showAlbum && <th className="hidden md:table-cell">Album</th>}
-            <th>State</th>
-            <th className="hidden lg:table-cell">Info</th>
-            <th className="text-right">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((it) => (
-            <tr key={it.id} className="hover:bg-base-850 cursor-pointer" onClick={() => onOpen(it.id)}>
-              {selected && (
-                <td onClick={(e) => e.stopPropagation()}>
-                  <input
-                    type="checkbox"
-                    className="accent-[#35c5a4]"
-                    checked={selected.has(it.id)}
-                    onChange={() => onToggle?.(it.id)}
-                    aria-label={`Select ${it.title}`}
-                  />
-                </td>
-              )}
-              <td>
-                <div className="text-slate-100">{it.title}</div>
-                <div className="text-xs text-slate-400">{it.artists.join(", ")}</div>
-              </td>
-              {showAlbum && (
-                <td className="hidden md:table-cell text-xs text-slate-400">
-                  {it.album}
-                  <div className="text-slate-600">
-                    {it.album_artist} · #{it.track_number}
-                  </div>
-                </td>
-              )}
-              <td>
-                <StateCell item={it} />
-              </td>
-              <td className="hidden lg:table-cell max-w-sm">
-                <ItemInfoLine item={it} />
-              </td>
-              <td>
-                <ItemActions item={it} compact />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            <Table.Column id="track" isRowHeader>Track</Table.Column>
+            <Table.Column id="album" className={showAlbum ? "hidden md:table-cell" : "hidden"}>Album</Table.Column>
+            <Table.Column id="state">State</Table.Column>
+            <Table.Column id="info" className="hidden lg:table-cell">Info</Table.Column>
+            <Table.Column id="actions" className="text-right">Actions</Table.Column>
+          </Table.Header>
+          <Table.Body>
+            {items.map((it) => (
+              <Table.Row key={it.id} id={it.id} onAction={() => onOpen(it.id)} className="cursor-pointer">
+                <Table.Cell className={selected ? "" : "hidden"}>
+                  {selected && (
+                    <CheckboxField checked={selected.has(it.id)} onChange={() => onToggle?.(it.id)} title={`Select ${it.title}`} />
+                  )}
+                </Table.Cell>
+                <Table.Cell>
+                  <div className="font-medium">{it.title}</div>
+                  <div className="text-xs text-muted">{it.artists.join(", ")}</div>
+                </Table.Cell>
+                <Table.Cell className={showAlbum ? "hidden md:table-cell" : "hidden"}>
+                  <span className="text-xs text-muted">
+                    {it.album}
+                    <div className="opacity-70">
+                      {it.album_artist} · #{it.track_number}
+                    </div>
+                  </span>
+                </Table.Cell>
+                <Table.Cell>
+                  <StateCell item={it} />
+                </Table.Cell>
+                <Table.Cell className="hidden lg:table-cell max-w-sm">
+                  <ItemInfoLine item={it} />
+                </Table.Cell>
+                <Table.Cell>
+                  <ItemActions item={it} compact />
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table.Content>
+      </Table.ScrollContainer>
+    </Table>
   );
 }
 
@@ -269,28 +263,31 @@ export function BreakdownChips({ breakdown }: { breakdown: Candidate["breakdown"
         .map(([k, v]) => {
           const n = typeof v === "number" ? v : 0;
           return (
-            <span
-              key={k}
-              className={`chip ${n < 0 ? "bg-red-600/25 text-red-300" : n === 0 ? "bg-base-700 text-slate-500" : "bg-base-700 text-slate-300"}`}
-            >
-              {BREAKDOWN_LABELS[k] ?? k} {n > 0 ? "+" : ""}
-              {Number.isInteger(n) ? n : n.toFixed(1)}
-            </span>
+            <Chip key={k} size="sm" variant="soft" color={n < 0 ? "danger" : "default"}>
+              <Chip.Label>
+                {BREAKDOWN_LABELS[k] ?? k} {n > 0 ? "+" : ""}
+                {Number.isInteger(n) ? n : n.toFixed(1)}
+              </Chip.Label>
+            </Chip>
           );
         })}
       {notes.map((n) => (
-        <span key={n} className="chip bg-amber-500/15 text-amber-300">
-          {n}
-        </span>
+        <Chip key={n} size="sm" variant="soft" color="warning">
+          <Chip.Label>{n}</Chip.Label>
+        </Chip>
       ))}
     </div>
   );
 }
 
 export function ScorePill({ score }: { score: number }) {
-  const cls =
-    score >= 80 ? "bg-emerald-600/30 text-emerald-300" : score >= 40 ? "bg-amber-500/25 text-amber-300" : "bg-red-600/25 text-red-300";
-  return <span className={`chip text-sm font-bold tabular-nums ${cls}`}>{Math.round(score)}</span>;
+  return (
+    <Chip size="md" variant="soft" color={score >= 80 ? "success" : score >= 40 ? "warning" : "danger"}>
+      <Chip.Label>
+        <span className="font-bold tabular-nums">{Math.round(score)}</span>
+      </Chip.Label>
+    </Chip>
+  );
 }
 
 export function formatQuality(c: Candidate): string {
@@ -312,24 +309,24 @@ export function CandidateTable({
   onApprove?: (c: Candidate) => void;
   approving?: boolean;
 }) {
-  if (!candidates.length) return <div className="text-sm text-slate-500">No candidates.</div>;
+  if (!candidates.length) return <div className="text-sm text-muted">No candidates.</div>;
   return (
     <div className="space-y-2">
       {candidates.map((c) => (
         <div
           key={c.id}
-          className={`rounded-md border p-3 ${
-            c.id === selectedId ? "border-accent/70 bg-accent-muted/20" : "border-base-700 bg-base-850"
+          className={`rounded-xl border p-3 smooth-state ${
+            c.id === selectedId ? "border-accent/70 bg-accent/10" : "border-separator bg-default/40"
           } ${c.tried && c.id !== selectedId ? "opacity-60" : ""}`}
         >
           <div className="flex flex-wrap items-start gap-3">
             <ScorePill score={c.score} />
             <div className="min-w-0 flex-1">
-              <div className="text-sm text-slate-100 break-all">{basename(c.filename)}</div>
-              <div className="text-xs text-slate-500 break-all">
-                <span className="text-slate-400">{c.username}</span> · {dirname(c.filename)}
+              <div className="text-sm text-foreground break-all">{basename(c.filename)}</div>
+              <div className="text-xs text-muted break-all">
+                <span className="text-muted">{c.username}</span> · {dirname(c.filename)}
               </div>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-400 mt-1">
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted mt-1">
                 <span>{formatQuality(c)}</span>
                 <span>{formatSeconds(c.length)}</span>
                 <span>{formatBytes(c.size)}</span>
@@ -337,21 +334,21 @@ export function CandidateTable({
                   {formatSpeed(c.upload_speed)} · {c.free_slot ? "free slot" : "no free slot"} · queue {c.queue_length}
                 </span>
                 {c.via_album_folder && (
-                  <span className="flex items-center gap-1 text-teal-300">
+                  <span className="flex items-center gap-1 text-success">
                     <FolderTree className="h-3 w-3" /> album folder
                   </span>
                 )}
                 {c.id === selectedId && <span className="text-accent">selected</span>}
-                {c.tried && <span className="text-slate-500">tried</span>}
+                {c.tried && <span className="text-muted">tried</span>}
               </div>
               <div className="mt-2">
                 <BreakdownChips breakdown={c.breakdown} />
               </div>
             </div>
             {onApprove && (
-              <button className="btn-primary btn-sm" disabled={approving || c.tried} onClick={() => onApprove(c)}>
+              <Button size="sm"  isDisabled={approving || c.tried} onPress={() => onApprove(c)}>
                 <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -398,14 +395,14 @@ export function ItemDrawer({ itemId, onClose }: { itemId: number | null; onClose
           </div>
 
           {it.state === "failed" && (
-            <div className="rounded-md border border-red-800 bg-red-950/30 p-3 text-sm">
-              <div className="flex items-center gap-2 font-medium text-red-300">
+            <div className="rounded-xl border border-danger/50 bg-danger/10 p-3 text-sm">
+              <div className="flex items-center gap-2 font-medium text-danger">
                 <AlertTriangle className="h-4 w-4" /> Failed{it.failed_stage ? ` at ${it.failed_stage}` : ""}
               </div>
-              <div className="text-red-200/90 mt-1 whitespace-pre-line">{it.error}</div>
+              <div className="text-danger/90 mt-1 whitespace-pre-line">{it.error}</div>
             </div>
           )}
-          {it.note && <div className="rounded-md border border-base-600 bg-base-850 p-3 text-sm text-slate-300">{it.note}</div>}
+          {it.note && <div className="rounded-md border border-separator bg-default p-3 text-sm text-foreground">{it.note}</div>}
 
           <dl className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-2 text-sm">
             <Info label="Album">{it.album}</Info>
@@ -430,25 +427,25 @@ export function ItemDrawer({ itemId, onClose }: { itemId: number | null; onClose
           </dl>
 
           <section>
-            <h3 className="label">Timeline</h3>
-            <ol className="relative border-l border-base-600 ml-2 space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">Timeline</h3>
+            <ol className="relative border-l border-separator ml-2 space-y-3">
               {it.history.map((h) => (
                 <li key={h.id} className="ml-4">
-                  <span className="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full border-2 border-base-900 bg-base-600" />
+                  <span className="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full border-2 border-separator bg-default" />
                   <div className="flex flex-wrap items-center gap-2">
                     <StateBadge state={h.state} animate={false} />
-                    <span className="text-xs text-slate-500" title={absoluteTime(h.ts)}>
+                    <span className="text-xs text-muted" title={absoluteTime(h.ts)}>
                       {absoluteTime(h.ts)}
                     </span>
                   </div>
-                  {h.detail && <div className="text-sm text-slate-300 mt-0.5 break-words">{h.detail}</div>}
+                  {h.detail && <div className="text-sm text-foreground mt-0.5 break-words">{h.detail}</div>}
                 </li>
               ))}
             </ol>
           </section>
 
           <section>
-            <h3 className="label">Candidates ({it.candidates.length})</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">Candidates ({it.candidates.length})</h3>
             <CandidateTable
               candidates={it.candidates}
               selectedId={it.selected_candidate_id}
@@ -459,32 +456,34 @@ export function ItemDrawer({ itemId, onClose }: { itemId: number | null; onClose
 
           {it.downloads.length > 0 && (
             <section>
-              <h3 className="label">Downloads</h3>
-              <div className="overflow-x-auto">
-                <table className="table-base">
-                  <thead>
-                    <tr>
-                      <th>File</th>
-                      <th>User</th>
-                      <th>State</th>
-                      <th>Started</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {it.downloads.map((d) => (
-                      <tr key={d.id}>
-                        <td className="text-xs break-all">{basename(d.filename)}</td>
-                        <td className="text-xs">{d.username}</td>
-                        <td className="text-xs">
-                          {d.state}
-                          {d.slskd_state && <div className="text-slate-500">{d.slskd_state}</div>}
-                        </td>
-                        <td className="text-xs text-slate-400">{relativeTime(d.created_at)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">Downloads</h3>
+              <Table>
+                <Table.ScrollContainer>
+                  <Table.Content aria-label="Downloads">
+                    <Table.Header>
+                      <Table.Column id="f" isRowHeader>File</Table.Column>
+                      <Table.Column id="u">User</Table.Column>
+                      <Table.Column id="s">State</Table.Column>
+                      <Table.Column id="t">Started</Table.Column>
+                    </Table.Header>
+                    <Table.Body>
+                      {it.downloads.map((d) => (
+                        <Table.Row key={d.id} id={d.id}>
+                          <Table.Cell><span className="text-xs break-all">{basename(d.filename)}</span></Table.Cell>
+                          <Table.Cell><span className="text-xs">{d.username}</span></Table.Cell>
+                          <Table.Cell>
+                            <span className="text-xs">
+                              {d.state}
+                              {d.slskd_state && <div className="text-muted">{d.slskd_state}</div>}
+                            </span>
+                          </Table.Cell>
+                          <Table.Cell><span className="text-xs text-muted">{relativeTime(d.created_at)}</span></Table.Cell>
+                        </Table.Row>
+                      ))}
+                    </Table.Body>
+                  </Table.Content>
+                </Table.ScrollContainer>
+              </Table>
             </section>
           )}
           {q.isFetching && <Spinner />}
@@ -497,8 +496,8 @@ export function ItemDrawer({ itemId, onClose }: { itemId: number | null; onClose
 function Info({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className="text-slate-200 truncate">{children}</dd>
+      <dt className="text-[11px] uppercase tracking-wide text-muted">{label}</dt>
+      <dd className="text-foreground truncate">{children}</dd>
     </div>
   );
 }

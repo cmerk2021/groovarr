@@ -38,6 +38,7 @@ RUN python -m venv /opt/venv && /opt/venv/bin/pip install -r /tmp/requirements.t
 # 4) Runtime ------------------------------------------------------------------
 FROM python:${PYTHON_VERSION}-slim-${DEBIAN_RELEASE}
 LABEL org.opencontainers.image.title="Groovarr" \
+      org.opencontainers.image.version="2.0.0" \
       org.opencontainers.image.description="Soulseek (slskd) to Navidrome music acquisition and library manager" \
       org.opencontainers.image.licenses="MIT"
 
@@ -69,7 +70,7 @@ RUN chmod 0755 /entrypoint.sh && mkdir -p /config /music /downloads
 
 EXPOSE 8484
 VOLUME ["/config"]
-HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
     CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8484/api/health', timeout=8).status == 200 else 1)"
 
 ENTRYPOINT ["/entrypoint.sh"]

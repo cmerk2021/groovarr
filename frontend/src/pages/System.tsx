@@ -1,9 +1,11 @@
+import { Button, Input, buttonVariants } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Download, Play, RefreshCw, ScanLine } from "lucide-react";
 import { useState } from "react";
 import { api, type LogRecord, type TaskInfo } from "../api";
 import { useToast } from "../components/toast";
-import { Badge, EmptyState, ErrorBox, PageHeader, PageLoader, Spinner, Toggle } from "../components/ui";
+import { GlassCard } from "../components/glass";
+import { Badge, EmptyState, ErrorBox, PageHeader, PageLoader, SelectField, Spinner, Toggle } from "../components/ui";
 import { absoluteTime, formatInterval, relativeTime } from "../lib/format";
 import { useDebounced } from "../lib/hooks";
 
@@ -22,12 +24,12 @@ export function TasksPage() {
         subtitle="Scheduled maintenance. Runs never overlap; intervals and toggles are saved."
         actions={
           <>
-            <button className="btn-secondary" onClick={() => scan.mutate("navidrome")} disabled={scan.isPending}>
+            <Button variant="secondary"  onPress={() => scan.mutate("navidrome")} isDisabled={scan.isPending}>
               <ScanLine className="h-4 w-4" /> Scan Navidrome
-            </button>
-            <button className="btn-secondary" onClick={() => scan.mutate("slskd")} disabled={scan.isPending}>
+            </Button>
+            <Button variant="secondary"  onPress={() => scan.mutate("slskd")} isDisabled={scan.isPending}>
               <ScanLine className="h-4 w-4" /> Rescan slskd shares
-            </button>
+            </Button>
           </>
         }
       />
@@ -83,11 +85,11 @@ function TaskCard({ task }: { task: TaskInfo }) {
   const intervalChanged = Number.isFinite(newInterval) && newInterval > 0 && newInterval !== task.interval_seconds;
   const statusTone = task.last_status === "ok" ? "green" : task.last_status === "error" ? "red" : "slate";
   return (
-    <div className="card">
+    <GlassCard>
       <div className="flex flex-wrap items-center gap-4 p-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="font-medium text-slate-100">{task.title}</span>
+            <span className="font-medium text-foreground">{task.title}</span>
             {task.running ? (
               <span className="flex items-center gap-1 text-xs text-accent">
                 <Spinner size={12} /> running
@@ -96,8 +98,8 @@ function TaskCard({ task }: { task: TaskInfo }) {
               task.last_status && <Badge tone={statusTone}>{task.last_status}</Badge>
             )}
           </div>
-          <div className="text-xs text-slate-400 mt-0.5">{task.description}</div>
-          <div className="text-xs text-slate-500 mt-1">
+          <div className="text-xs text-muted mt-0.5">{task.description}</div>
+          <div className="text-xs text-muted mt-1">
             Last run {relativeTime(task.last_run_at)}
             {task.last_duration != null && ` (${task.last_duration.toFixed(1)}s)`} · next{" "}
             {task.enabled ? <span title={absoluteTime(task.next_run_at)}>{relativeTime(task.next_run_at)}</span> : "— disabled"} · every{" "}
@@ -105,57 +107,57 @@ function TaskCard({ task }: { task: TaskInfo }) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <input
-            className="input !w-20"
+          <Input
+            className="w-20"
             type="number"
             min={1}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             aria-label="Interval"
           />
-          <select className="input !w-auto" value={unit} onChange={(e) => setUnit(Number(e.target.value))} aria-label="Unit">
-            {UNITS.map((u) => (
-              <option key={u.s} value={u.s}>
-                {u.label}
-              </option>
-            ))}
-          </select>
-          <button
-            className="btn-secondary btn-sm"
-            disabled={!intervalChanged || update.isPending || newInterval < task.min_interval}
-            title={newInterval < task.min_interval ? `Minimum ${formatInterval(task.min_interval)}` : undefined}
-            onClick={() => update.mutate({ interval_seconds: newInterval })}
+          <SelectField
+            label="Unit"
+            className="w-32"
+            value={String(unit)}
+            onChange={(v) => setUnit(Number(v))}
+            options={UNITS.map((u) => ({ value: String(u.s), label: u.label }))}
+          />
+          <Button variant="secondary" size="sm"
+            
+            isDisabled={!intervalChanged || update.isPending || newInterval < task.min_interval}
+            aria-label={newInterval < task.min_interval ? `Minimum ${formatInterval(task.min_interval)}` : undefined}
+            onPress={() => update.mutate({ interval_seconds: newInterval })}
           >
             Save
-          </button>
+          </Button>
         </div>
         <Toggle checked={task.enabled} onChange={(v) => update.mutate({ enabled: v })} label="Enabled" />
-        <button className="btn-primary btn-sm" onClick={() => run.mutate()} disabled={task.running || run.isPending}>
+        <Button size="sm"  onPress={() => run.mutate()} isDisabled={task.running || run.isPending}>
           <Play className="h-3.5 w-3.5" /> Run now
-        </button>
+        </Button>
       </div>
       {task.last_log && (
-        <div className="border-t border-base-700">
-          <button className="flex items-center gap-1 px-4 py-2 text-xs text-slate-400 hover:text-slate-200" onClick={() => setOpen(!open)}>
+        <div className="border-t border-separator">
+          <Button variant="ghost" size="sm" className="m-2 text-xs" onPress={() => setOpen(!open)}>
             {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />} Last run log
-          </button>
+          </Button>
           {open && (
-            <pre className="mx-4 mb-4 max-h-72 overflow-auto rounded bg-base-950 p-3 text-xs text-slate-300 whitespace-pre-wrap">
+            <pre className="mx-4 mb-4 max-h-72 overflow-auto rounded bg-default p-3 text-xs text-foreground whitespace-pre-wrap">
               {task.last_log}
             </pre>
           )}
         </div>
       )}
-    </div>
+    </GlassCard>
   );
 }
 
 const LEVEL_STYLE: Record<string, string> = {
-  DEBUG: "text-slate-500",
-  INFO: "text-sky-300",
-  WARNING: "text-amber-300",
-  ERROR: "text-red-400",
-  CRITICAL: "text-red-500",
+  DEBUG: "text-muted",
+  INFO: "text-accent",
+  WARNING: "text-warning",
+  ERROR: "text-danger",
+  CRITICAL: "text-danger font-bold",
 };
 
 export function LogsPage() {
@@ -183,28 +185,28 @@ export function LogsPage() {
         subtitle="Recent log lines from memory (secrets are redacted). Full JSON logs go to the container's stdout."
         actions={
           <>
-            <button className="btn-secondary" onClick={() => q.refetch()}>
+            <Button variant="secondary"  onPress={() => q.refetch()}>
               <RefreshCw className="h-4 w-4" /> Refresh
-            </button>
-            <a className="btn-primary" href="/api/diagnostics" download>
+            </Button>
+            <a className={buttonVariants({ variant: "primary" })} href="/api/diagnostics" download>
               <Download className="h-4 w-4" /> Download diagnostics
             </a>
           </>
         }
       />
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <select className="input !w-auto" value={level} onChange={(e) => setLevel(e.target.value)}>
-          {["DEBUG", "INFO", "WARNING", "ERROR"].map((l) => (
-            <option key={l} value={l}>
-              {l} and above
-            </option>
-          ))}
-        </select>
-        <input className="input !w-32" placeholder="Item ID" value={itemId} onChange={(e) => setItemId(e.target.value.trim())} />
-        <input className="input !w-64" placeholder="Search messages" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <SelectField
+          label="Minimum level"
+          className="w-44"
+          value={level}
+          onChange={(v) => setLevel(v || "INFO")}
+          options={["DEBUG", "INFO", "WARNING", "ERROR"].map((l) => ({ value: l, label: `${l} and above` }))}
+        />
+        <Input className="w-32" aria-label="Item ID" placeholder="Item ID" value={itemId} onChange={(e) => setItemId(e.target.value.trim())} />
+        <Input className="w-64" aria-label="Search messages" placeholder="Search messages" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Toggle checked={auto} onChange={setAuto} label="Auto-refresh" />
       </div>
-      <div className="card overflow-hidden">
+      <GlassCard className="overflow-hidden">
         {q.isLoading ? (
           <PageLoader />
         ) : q.error || !q.data ? (
@@ -220,7 +222,7 @@ export function LogsPage() {
             ))}
           </div>
         )}
-      </div>
+      </GlassCard>
     </div>
   );
 }
@@ -228,27 +230,28 @@ export function LogsPage() {
 function LogLine({ r, onItem }: { r: LogRecord; onItem: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="border-b border-base-800 px-3 py-1 hover:bg-base-850">
+    <div className="border-b border-separator px-3 py-1 hover:bg-default/50">
       <div className="flex gap-3 cursor-pointer" onClick={() => r.exc && setOpen(!open)}>
-        <span className="text-slate-500 whitespace-nowrap">{new Date(r.ts).toLocaleTimeString()}</span>
+        <span className="text-muted whitespace-nowrap">{new Date(r.ts).toLocaleTimeString()}</span>
         <span className={`w-16 shrink-0 ${LEVEL_STYLE[r.level] ?? ""}`}>{r.level}</span>
-        <span className="text-slate-500 w-40 shrink-0 truncate hidden md:inline" title={r.logger}>
+        <span className="text-muted w-40 shrink-0 truncate hidden md:inline" title={r.logger}>
           {r.logger.replace(/^groovarr\./, "")}
         </span>
-        <span className="text-slate-200 break-all flex-1">{r.message}</span>
+        <span className="text-foreground break-all flex-1">{r.message}</span>
         {r.item_id !== undefined && (
-          <button
-            className="text-accent hover:underline whitespace-nowrap"
-            onClick={(e) => {
-              e.stopPropagation();
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-accent whitespace-nowrap"
+            onPress={() => {
               onItem(String(r.item_id));
             }}
           >
             item {r.item_id}
-          </button>
+          </Button>
         )}
       </div>
-      {open && r.exc && <pre className="mt-1 text-red-300 whitespace-pre-wrap">{r.exc}</pre>}
+      {open && r.exc && <pre className="mt-1 text-danger whitespace-pre-wrap">{r.exc}</pre>}
     </div>
   );
 }

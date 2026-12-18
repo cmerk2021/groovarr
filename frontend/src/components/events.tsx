@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import type { AppStatus, HealthSnapshot, ItemSummary, QueueList, RequestDetail } from "../api";
+import type { AppStatus, DashboardData, HealthSnapshot, ItemSummary, QueueList, RequestDetail } from "../api";
 
 export type LiveState = "connecting" | "live" | "reconnecting";
 
@@ -28,6 +28,11 @@ function patchItem(qc: QueryClient, ev: ItemEvent): boolean {
   qc.setQueriesData<RequestDetail>({ queryKey: ["request"] }, (old) =>
     old && Array.isArray(old.items) ? { ...old, items: old.items.map(merge) } : old,
   );
+  if (ev.progress !== undefined) {
+    qc.setQueryData<DashboardData>(["dashboard"], (old) =>
+      old ? { ...old, live: old.live.map((l) => (l.id === ev.id ? { ...l, progress: (ev.progress ?? 0) / 100 } : l)) } : old,
+    );
+  }
   return sawCopy && progressOnly && !ev.deleted;
 }
 
@@ -84,9 +89,9 @@ export function EventsProvider({ children, enabled }: { children: ReactNode; ena
           schedule(["item", ev.id]);
           return;
         }
-        schedule(["queue"], ["requests"], ["request"], ["item", ev.id], ["approvals"], ["wanted"], ["status"], ["spotify"], ["library"], ["search"]);
+        schedule(["queue"], ["requests"], ["request"], ["item", ev.id], ["approvals"], ["wanted"], ["status"], ["spotify"], ["library"], ["search"], ["dashboard"]);
       });
-      es.addEventListener("request", () => schedule(["queue"], ["requests"], ["request"], ["status"]));
+      es.addEventListener("request", () => schedule(["queue"], ["requests"], ["request"], ["status"], ["dashboard"]));
       es.addEventListener("health", (e) => {
         try {
           const msg = JSON.parse((e as MessageEvent).data) as { data: HealthSnapshot };
@@ -94,9 +99,9 @@ export function EventsProvider({ children, enabled }: { children: ReactNode; ena
         } catch {
           /* fall through to refetch */
         }
-        schedule(["status"]);
+        schedule(["status"], ["dashboard"]);
       });
-      es.addEventListener("task", () => schedule(["tasks"], ["lyrics-upgrade"], ["library"]));
+      es.addEventListener("task", () => schedule(["tasks"], ["lyrics-upgrade"], ["library"], ["dashboard"], ["discover"]));
       es.addEventListener("scan", () => schedule(["status"], ["tasks"]));
       es.onerror = () => {
         es?.close();

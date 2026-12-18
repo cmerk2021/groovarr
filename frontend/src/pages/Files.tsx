@@ -1,3 +1,4 @@
+import { Button, Table, buttonVariants } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -16,7 +17,6 @@ import {
   ListMusic,
   MicVocal,
   RefreshCw,
-  Search,
   Trash2,
   User,
 } from "lucide-react";
@@ -24,7 +24,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, fileUrl, type FileEntry, type FolderUsage } from "../api";
 import { useToast } from "../components/toast";
-import { Badge, Drawer, EmptyState, ErrorBox, Modal, PageHeader, PageLoader, Spinner } from "../components/ui";
+import { Badge, Drawer, EmptyState, ErrorBox, Modal, PageHeader, PageLoader, SearchInput, Spinner } from "../components/ui";
 import { absoluteTime, formatBytes, formatSeconds, plural, relativeTime } from "../lib/format";
 
 // Validated for the dark surface (see dataviz palette check): library vs. everything else on the disk.
@@ -35,16 +35,16 @@ const LIBRARY_COLOR = "#2bb091";
 const OTHER_COLOR = "#64748b";
 
 const ICONS: Record<string, { icon: typeof File; cls: string }> = {
-  artist: { icon: User, cls: "text-sky-300" },
+  artist: { icon: User, cls: "text-accent" },
   album: { icon: Disc3, cls: "text-accent" },
-  disc: { icon: Disc, cls: "text-teal-300" },
-  playlist: { icon: ListMusic, cls: "text-violet-300" },
-  folder: { icon: Folder, cls: "text-slate-400" },
-  audio: { icon: FileAudio, cls: "text-slate-300" },
-  lyrics: { icon: MicVocal, cls: "text-amber-300" },
+  disc: { icon: Disc, cls: "text-success" },
+  playlist: { icon: ListMusic, cls: "text-accent" },
+  folder: { icon: Folder, cls: "text-muted" },
+  audio: { icon: FileAudio, cls: "text-foreground" },
+  lyrics: { icon: MicVocal, cls: "text-warning" },
   image: { icon: FileImage, cls: "text-pink-300" },
-  text: { icon: FileText, cls: "text-slate-400" },
-  other: { icon: File, cls: "text-slate-500" },
+  text: { icon: FileText, cls: "text-muted" },
+  other: { icon: File, cls: "text-muted" },
 };
 
 type Viewer = { mode: "lyrics" | "text" | "image" | "metadata"; entry: FileEntry } | null;
@@ -124,23 +124,15 @@ export function FilesPage() {
         title="Files"
         subtitle="Browse, inspect and clean up the files in your music library."
         actions={
-          <button className="btn-secondary" onClick={refresh} disabled={refreshing} title="Rescan folder sizes">
+          <Button variant="secondary"  onPress={refresh} isDisabled={refreshing} aria-label="Rescan folder sizes">
             <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /> Refresh
-          </button>
+          </Button>
         }
       />
       <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
         <div className="space-y-3 min-w-0">
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-            <input
-              className="input !pl-8"
-              placeholder="Filter top-level folders"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
-          </div>
-          <div className="card py-1">
+          <SearchInput label="Filter top-level folders" className="w-full sm:w-72" placeholder="Filter top-level folders" value={filter} onChange={setFilter} />
+          <div className="glass rounded-2xl py-1">
             <DirChildren
               path=""
               depth={0}
@@ -185,7 +177,7 @@ function DirChildren({ path, depth, filter = "", ...props }: TreeProps & { path:
 
   if (q.isLoading)
     return (
-      <div className="py-2 text-sm text-slate-500 flex items-center gap-2" style={indent}>
+      <div className="py-2 text-sm text-muted flex items-center gap-2" style={indent}>
         <Spinner /> Loading…
       </div>
     );
@@ -203,7 +195,7 @@ function DirChildren({ path, depth, filter = "", ...props }: TreeProps & { path:
         </EmptyState>
       );
     return (
-      <div className="py-1.5 text-xs italic text-slate-500" style={indent}>
+      <div className="py-1.5 text-xs italic text-muted" style={indent}>
         Empty folder
       </div>
     );
@@ -228,20 +220,19 @@ function EntryRow({ entry: e, depth, expanded, onToggle, onOpen, onDelete }: Tre
   return (
     <div
       id={`file-row:${e.path}`}
-      className="group flex items-center gap-2 pr-2 hover:bg-base-800/70 rounded-md mx-1"
+      className="group flex items-center gap-2 pr-2 hover:bg-default/50/70 rounded-md mx-1"
       style={{ paddingLeft: `${depth * 1.25 + 0.25}rem` }}
     >
-      <button
-        type="button"
+      <Button variant="ghost" size="sm"
         className={`flex flex-1 min-w-0 items-center gap-2 py-1.5 text-left text-sm ${viewable ? "" : "cursor-default"}`}
-        onClick={() => (isDir ? onToggle(e.path) : onOpen(e))}
-        title={isDir ? e.path : viewable ? `Open ${e.name}` : e.name}
+        onPress={() => (isDir ? onToggle(e.path) : onOpen(e))}
+        aria-label={isDir ? e.path : viewable ? `Open ${e.name}` : e.name}
       >
         <ChevronRight
-          className={`h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform ${open ? "rotate-90" : ""} ${isDir ? "" : "invisible"}`}
+          className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""} ${isDir ? "" : "invisible"}`}
         />
         <Icon className={`h-4 w-4 shrink-0 ${cls}`} />
-        <span className={`truncate ${isDir ? "text-slate-100" : "text-slate-300"}`}>{e.name}</span>
+        <span className={`truncate ${isDir ? "text-foreground" : "text-foreground"}`}>{e.name}</span>
         {e.kind === "audio" && !e.library && (
           <Badge title="This file is not tracked in Groovarr's library database">untracked</Badge>
         )}
@@ -250,22 +241,20 @@ function EntryRow({ entry: e, depth, expanded, onToggle, onOpen, onDelete }: Tre
             linked copy
           </Badge>
         )}
-      </button>
+      </Button>
       {isDir && e.files != null && (
-        <span className="hidden sm:inline text-xs text-slate-500 tabular-nums whitespace-nowrap">{plural(e.files, "file")}</span>
+        <span className="hidden sm:inline text-xs text-muted tabular-nums whitespace-nowrap">{plural(e.files, "file")}</span>
       )}
-      <span className="w-16 text-right text-xs text-slate-400 tabular-nums whitespace-nowrap">
+      <span className="w-16 text-right text-xs text-muted tabular-nums whitespace-nowrap">
         {e.size == null ? "" : bytes(e.size)}
       </span>
-      <button
-        type="button"
-        className="btn-ghost btn-sm [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:!text-red-400"
-        onClick={() => onDelete(e)}
-        title={`Delete ${isDir ? "folder" : "file"}`}
-        aria-label={`Delete ${e.name}`}
+      <Button variant="ghost" size="sm"
+        className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:!text-danger"
+        onPress={() => onDelete(e)}
+        aria-label={`Delete ${isDir ? "folder" : "file"} ${e.name}`}
       >
         <Trash2 className="h-3.5 w-3.5" />
-      </button>
+      </Button>
     </div>
   );
 }
@@ -288,8 +277,8 @@ function DiskPanel({ onReveal }: { onReveal: (path: string) => void }) {
 
   return (
     <aside className="space-y-4 h-fit xl:sticky xl:top-0">
-      <section className="card p-4">
-        <h2 className="label flex items-center gap-1.5">
+      <section className="glass rounded-2xl p-4">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2 flex items-center gap-1.5">
           <HardDrive className="h-3.5 w-3.5" /> Disk usage
         </h2>
         {q.isLoading ? (
@@ -299,30 +288,30 @@ function DiskPanel({ onReveal }: { onReveal: (path: string) => void }) {
         ) : u?.disk ? (
           <DiskMeter disk={u.disk} libraryBytes={u.library.bytes} libraryFiles={u.library.files} />
         ) : (
-          <div className="text-sm text-slate-500">Disk information unavailable.</div>
+          <div className="text-sm text-muted">Disk information unavailable.</div>
         )}
       </section>
 
-      <section className="card p-4">
+      <section className="glass rounded-2xl p-4">
         <div className="flex items-center gap-2 mb-2">
           {path && (
-            <button className="btn-ghost btn-sm !px-1" onClick={() => drill(path.split("/").slice(0, -1).join("/"))} aria-label="Back">
+            <Button variant="ghost" size="sm" className="!px-1" onPress={() => drill(path.split("/").slice(0, -1).join("/"))} aria-label="Back">
               <ArrowLeft className="h-4 w-4" />
-            </button>
+            </Button>
           )}
-          <h2 className="label !mb-0 truncate" title={path || undefined}>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted truncate" title={path || undefined}>
             {path ? `Inside ${path.split("/").pop()}` : "Largest folders"}
           </h2>
-          {u && path && <span className="ml-auto text-xs text-slate-400 tabular-nums">{formatBytes(u.folder.bytes)}</span>}
+          {u && path && <span className="ml-auto text-xs text-muted tabular-nums">{formatBytes(u.folder.bytes)}</span>}
         </div>
         {u && <FolderBars u={u.children} total={u.folder.bytes} showAll={showAll} onDrill={drill} onReveal={onReveal} />}
         {u && u.children.length > 12 && (
-          <button className="btn-ghost btn-sm mt-2 w-full" onClick={() => setShowAll(!showAll)}>
+          <Button variant="ghost" size="sm" className="mt-2 w-full" onPress={() => setShowAll(!showAll)}>
             {showAll ? "Show fewer" : `Show all ${u.children.length}`}
-          </button>
+          </Button>
         )}
         {u && (
-          <div className="mt-3 text-[11px] text-slate-500" title={absoluteTime(u.scanned_at)}>
+          <div className="mt-3 text-[11px] text-muted" title={absoluteTime(u.scanned_at)}>
             Sizes scanned {relativeTime(u.scanned_at)} ({u.scan_seconds.toFixed(1)}s)
           </div>
         )}
@@ -355,14 +344,14 @@ function DiskMeter({
   return (
     <div>
       <div className="flex items-baseline gap-2">
-        <span className="text-2xl font-semibold text-slate-100 tabular-nums">{disk.percent_used.toFixed(1)}%</span>
-        <span className="text-sm text-slate-400">used</span>
+        <span className="text-2xl font-semibold text-foreground tabular-nums">{disk.percent_used.toFixed(1)}%</span>
+        <span className="text-sm text-muted">used</span>
       </div>
-      <div className="text-xs text-slate-400 mb-3">
+      <div className="text-xs text-muted mb-3">
         {formatBytes(disk.free)} free of {formatBytes(disk.total)}
       </div>
       <div
-        className="flex h-3 w-full gap-[2px] rounded bg-base-700 overflow-hidden"
+        className="flex h-3 w-full gap-[2px] rounded bg-default overflow-hidden"
         role="img"
         aria-label={`Music library ${fmtPct(lib)}, other files ${fmtPct(other)}, free ${fmtPct(disk.free)} of the disk`}
       >
@@ -381,12 +370,12 @@ function DiskMeter({
         {segments.map((s) => (
           <li key={s.key} className="flex items-center gap-2" title={s.note ?? undefined}>
             <span
-              className={`h-2.5 w-2.5 rounded-sm shrink-0 ${s.color ? "" : "bg-base-700 ring-1 ring-base-600"}`}
+              className={`h-2.5 w-2.5 rounded-sm shrink-0 ${s.color ? "" : "bg-default ring-1 ring-separator"}`}
               style={s.color ? { backgroundColor: s.color } : undefined}
             />
-            <span className="text-slate-300">{s.label}</span>
-            <span className="ml-auto tabular-nums text-slate-200">{formatBytes(s.value)}</span>
-            <span className="w-12 text-right tabular-nums text-xs text-slate-500">{fmtPct(s.value)}</span>
+            <span className="text-foreground">{s.label}</span>
+            <span className="ml-auto tabular-nums text-foreground">{formatBytes(s.value)}</span>
+            <span className="w-12 text-right tabular-nums text-xs text-muted">{fmtPct(s.value)}</span>
           </li>
         ))}
       </ul>
@@ -407,7 +396,7 @@ function FolderBars({
   onDrill: (path: string) => void;
   onReveal: (path: string) => void;
 }) {
-  if (u.length === 0) return <div className="text-sm text-slate-500">No sub-folders.</div>;
+  if (u.length === 0) return <div className="text-sm text-muted">No sub-folders.</div>;
   const max = u[0]?.bytes || 1;
   const shown = showAll ? u : u.slice(0, 12);
   return (
@@ -419,16 +408,15 @@ function FolderBars({
         return (
           <li key={f.path}>
             <div className="group flex items-center gap-1">
-              <button
-                type="button"
-                className="flex-1 min-w-0 rounded px-1.5 py-1 text-left hover:bg-base-800"
-                onClick={() => (canDrill ? onDrill(f.path) : onReveal(f.path))}
-                title={`${f.path}\n${formatBytes(f.bytes)} · ${plural(f.files, "file")} · ${share}% of this folder`}
+              <Button
+                className="flex-1 min-w-0 rounded px-1.5 py-1 text-left hover:bg-default/50"
+                onPress={() => (canDrill ? onDrill(f.path) : onReveal(f.path))}
+                aria-label={`${f.path}\n${formatBytes(f.bytes)} · ${plural(f.files, "file")} · ${share}% of this folder`}
               >
                 <div className="flex items-center gap-1.5 text-sm">
                   <Icon className={`h-3.5 w-3.5 shrink-0 ${cls}`} />
-                  <span className="truncate text-slate-200">{f.name}</span>
-                  <span className="ml-auto pl-2 text-xs tabular-nums text-slate-400 whitespace-nowrap">{formatBytes(f.bytes)}</span>
+                  <span className="truncate text-foreground">{f.name}</span>
+                  <span className="ml-auto pl-2 text-xs tabular-nums text-muted whitespace-nowrap">{formatBytes(f.bytes)}</span>
                 </div>
                 <div className="mt-1 h-1.5 w-full">
                   <div
@@ -436,16 +424,14 @@ function FolderBars({
                     style={{ width: `${Math.max(1, (f.bytes / max) * 100)}%`, backgroundColor: LIBRARY_COLOR }}
                   />
                 </div>
-              </button>
-              <button
-                type="button"
-                className="btn-ghost btn-sm !px-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                onClick={() => onReveal(f.path)}
-                title="Show in file tree"
+              </Button>
+              <Button variant="ghost" size="sm"
+                className="!px-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                onPress={() => onReveal(f.path)}
                 aria-label={`Show ${f.name} in file tree`}
               >
                 <FolderTree className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
           </li>
         );
@@ -462,9 +448,9 @@ function ImageViewer({ entry, onClose }: { entry: FileEntry; onClose: () => void
   const src = fileUrl.raw(entry.path, Math.round(entry.mtime));
   return (
     <Modal open onClose={onClose} title={entry.name} wide>
-      <div className="flex justify-center rounded-md bg-base-950 p-2">
+      <div className="flex justify-center rounded-md bg-default p-2">
         {failed ? (
-          <div className="py-16 text-sm text-slate-500">This image could not be displayed.</div>
+          <div className="py-16 text-sm text-muted">This image could not be displayed.</div>
         ) : (
           <img
             src={src}
@@ -475,13 +461,13 @@ function ImageViewer({ entry, onClose }: { entry: FileEntry; onClose: () => void
           />
         )}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-400">
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted">
         <span className="font-mono break-all">{entry.path}</span>
         <span className="ml-auto tabular-nums">
           {dims && `${dims} px · `}
           {formatBytes(entry.size)}
         </span>
-        <a href={src} target="_blank" rel="noreferrer" className="btn-ghost btn-sm">
+        <a href={src} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "ghost", size: "sm" })}>
           <ExternalLink className="h-3.5 w-3.5" /> Open
         </a>
       </div>
@@ -533,7 +519,7 @@ function TextViewer({ entry, lyrics, onClose }: { entry: FileEntry; lyrics: bool
       wide={!lyrics}
       title={
         <span className="flex items-center gap-2">
-          {lyrics ? <MicVocal className="h-4 w-4 text-amber-300" /> : <FileText className="h-4 w-4 text-slate-400" />}
+          {lyrics ? <MicVocal className="h-4 w-4 text-warning" /> : <FileText className="h-4 w-4 text-muted" />}
           <span className="truncate">{entry.name}</span>
           {parsed && <Badge tone={parsed.synced ? "green" : "blue"}>
               {parsed.wordSynced ? "word-synced" : parsed.synced ? "synced" : "plain"}
@@ -558,20 +544,20 @@ function TextViewer({ entry, lyrics, onClose }: { entry: FileEntry; lyrics: bool
                 ))}
             </div>
           )}
-          <div className="max-h-[60vh] overflow-y-auto rounded-md bg-base-950 p-3">
+          <div className="max-h-[60vh] overflow-y-auto rounded-md bg-default p-3">
             {parsed.lines.length === 0 ? (
-              <div className="text-sm text-slate-500">This lyrics file is empty.</div>
+              <div className="text-sm text-muted">This lyrics file is empty.</div>
             ) : (
               <table className="text-sm">
                 <tbody>
                   {parsed.lines.map((l, i) => (
                     <tr key={i}>
                       {parsed.synced && (
-                        <td className="pr-4 align-top font-mono text-xs text-slate-500 tabular-nums select-none leading-6">
+                        <td className="pr-4 align-top font-mono text-xs text-muted tabular-nums select-none leading-6">
                           {l.time ?? ""}
                         </td>
                       )}
-                      <td className={`leading-6 ${l.text ? "text-slate-200" : "h-4"}`}>{l.text}</td>
+                      <td className={`leading-6 ${l.text ? "text-foreground" : "h-4"}`}>{l.text}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -580,11 +566,11 @@ function TextViewer({ entry, lyrics, onClose }: { entry: FileEntry; lyrics: bool
           </div>
         </div>
       ) : (
-        <pre className="max-h-[65vh] overflow-auto rounded-md bg-base-950 p-3 text-xs text-slate-300 whitespace-pre-wrap break-all">
+        <pre className="max-h-[65vh] overflow-auto rounded-md bg-default p-3 text-xs text-foreground whitespace-pre-wrap break-all">
           {q.data.content}
         </pre>
       )}
-      {q.data?.truncated && <div className="help">Only the first 1 MB is shown.</div>}
+      {q.data?.truncated && <div className="text-xs text-muted mt-1.5">Only the first 1 MB is shown.</div>}
     </Modal>
   );
 }
@@ -592,8 +578,8 @@ function TextViewer({ entry, lyrics, onClose }: { entry: FileEntry; lyrics: bool
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <div className="text-[11px] uppercase tracking-wide text-slate-500">{label}</div>
-      <div className="text-sm text-slate-200 tabular-nums">{children ?? "–"}</div>
+      <div className="text-[11px] uppercase tracking-wide text-muted">{label}</div>
+      <div className="text-sm text-foreground tabular-nums">{children ?? "–"}</div>
     </div>
   );
 }
@@ -611,7 +597,7 @@ function MetadataDrawer({ entry, onClose }: { entry: FileEntry; onClose: () => v
       onClose={onClose}
       title={
         <span className="flex items-center gap-2">
-          <FileAudio className="h-4 w-4 text-slate-300" /> {entry.name}
+          <FileAudio className="h-4 w-4 text-foreground" /> {entry.name}
         </span>
       }
     >
@@ -626,22 +612,22 @@ function MetadataDrawer({ entry, onClose }: { entry: FileEntry; onClose: () => v
               <img
                 src={fileUrl.embeddedCover(m.path)}
                 alt="Embedded cover"
-                className="h-32 w-32 rounded object-cover bg-base-800 shrink-0"
+                className="h-32 w-32 rounded object-cover bg-default shrink-0"
                 onError={() => setCoverOk(false)}
               />
             ) : (
-              <div className="h-32 w-32 rounded bg-base-800 shrink-0 flex items-center justify-center text-xs text-slate-500 text-center p-2">
+              <div className="h-32 w-32 rounded bg-default shrink-0 flex items-center justify-center text-xs text-muted text-center p-2">
                 No embedded cover
               </div>
             )}
             <div className="min-w-0 space-y-1">
-              <div className="text-lg font-semibold text-slate-100 break-words">
+              <div className="text-lg font-semibold text-foreground break-words">
                 {m.tags.find((t) => t.key === "Title" || t.key === "TITLE")?.value ?? m.name}
               </div>
-              <div className="text-sm text-slate-400">
+              <div className="text-sm text-muted">
                 {m.tags.find((t) => t.key === "Artist" || t.key === "ARTIST")?.value}
               </div>
-              <div className="text-xs font-mono text-slate-500 break-all">{m.path}</div>
+              <div className="text-xs font-mono text-muted break-all">{m.path}</div>
               <div className="flex flex-wrap gap-1 pt-1">
                 {s && <Badge tone={s.lossless ? "green" : "slate"}>{s.codec.toUpperCase()}</Badge>}
                 {m.library ? (
@@ -656,14 +642,14 @@ function MetadataDrawer({ entry, onClose }: { entry: FileEntry; onClose: () => v
           </div>
 
           {(m.error || m.probe_error) && (
-            <div className="flex gap-2 text-sm text-amber-300">
+            <div className="flex gap-2 text-sm text-warning">
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{m.error ?? m.probe_error}</span>
             </div>
           )}
 
           <section>
-            <h3 className="label">File</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">File</h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <Stat label="Duration">{formatSeconds(Math.round(s?.duration ?? info?.duration ?? 0)) }</Stat>
               <Stat label="Bitrate">{(s?.bitrate ?? info?.bitrate) ? `${s?.bitrate ?? info?.bitrate} kbps` : null}</Stat>
@@ -679,32 +665,38 @@ function MetadataDrawer({ entry, onClose }: { entry: FileEntry; onClose: () => v
           </section>
 
           <section>
-            <h3 className="label">Tags ({m.tags.length})</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">Tags ({m.tags.length})</h3>
             {m.tags.length === 0 ? (
-              <div className="text-sm text-slate-500">No tags.</div>
+              <div className="text-sm text-muted">No tags.</div>
             ) : (
-              <div className="card overflow-hidden">
-                <table className="table-base">
-                  <tbody>
-                    {m.tags.map((t) => (
-                      <tr key={t.key}>
-                        <td className="w-40 text-xs font-medium text-slate-400 align-top break-all">{t.key}</td>
-                        <td className="text-slate-200 break-words whitespace-pre-wrap">{t.value}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Table>
+                <Table.ScrollContainer>
+                  <Table.Content aria-label="Tags">
+                    <Table.Header>
+                      <Table.Column id="k" isRowHeader className="w-40">Tag</Table.Column>
+                      <Table.Column id="v">Value</Table.Column>
+                    </Table.Header>
+                    <Table.Body>
+                      {m.tags.map((t) => (
+                        <Table.Row key={t.key} id={t.key}>
+                          <Table.Cell><span className="text-xs font-medium text-muted break-all">{t.key}</span></Table.Cell>
+                          <Table.Cell><span className="break-words whitespace-pre-wrap">{t.value}</span></Table.Cell>
+                        </Table.Row>
+                      ))}
+                    </Table.Body>
+                  </Table.Content>
+                </Table.ScrollContainer>
+              </Table>
             )}
           </section>
 
           {m.lyrics && (
             <section>
-              <button className="label hover:text-slate-200 flex items-center gap-1" onClick={() => setShowLyrics(!showLyrics)}>
+              <Button variant="ghost" size="sm" onPress={() => setShowLyrics(!showLyrics)}>
                 <ChevronRight className={`h-3.5 w-3.5 transition-transform ${showLyrics ? "rotate-90" : ""}`} /> Embedded lyrics
-              </button>
+              </Button>
               {showLyrics && (
-                <pre className="max-h-80 overflow-auto rounded-md bg-base-950 p-3 text-xs text-slate-300 whitespace-pre-wrap">
+                <pre className="max-h-80 overflow-auto rounded-md bg-default p-3 text-xs text-foreground whitespace-pre-wrap">
                   {m.lyrics}
                 </pre>
               )}
@@ -712,7 +704,7 @@ function MetadataDrawer({ entry, onClose }: { entry: FileEntry; onClose: () => v
           )}
 
           <section>
-            <h3 className="label">Groovarr library</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">Groovarr library</h3>
             {m.library ? (
               <div className="grid grid-cols-2 gap-3">
                 <Stat label="Album">{m.library.album}</Stat>
@@ -720,18 +712,18 @@ function MetadataDrawer({ entry, onClose }: { entry: FileEntry; onClose: () => v
                 <Stat label="Lyrics">{m.library.lyrics_status}</Stat>
                 <Stat label="Added">{m.library.added_at ? relativeTime(m.library.added_at) : null}</Stat>
                 <div className="col-span-2">
-                  <Link to={`/track/${m.library.spotify_track_id}`} className="btn-secondary btn-sm" onClick={onClose}>
+                  <Link to={`/track/${m.library.spotify_track_id}`} className={buttonVariants({ variant: "secondary", size: "sm" })} onClick={onClose}>
                     <ExternalLink className="h-3.5 w-3.5" /> Open track page
                   </Link>
                   {m.library.path !== m.path && (
-                    <div className="help">
+                    <div className="text-xs text-muted mt-1.5">
                       Linked copy of <span className="font-mono">{m.library.path}</span>
                     </div>
                   )}
                 </div>
               </div>
             ) : (
-              <div className="text-sm text-slate-500">
+              <div className="text-sm text-muted">
                 This file isn't tracked in Groovarr's library database (it was added outside Groovarr or not adopted yet).
               </div>
             )}
@@ -772,23 +764,23 @@ function DeleteDialog({ entry, onClose, onDeleted }: { entry: FileEntry; onClose
       open
       onClose={() => !del.isPending && onClose()}
       title={
-        <span className="flex items-center gap-2 text-red-300">
+        <span className="flex items-center gap-2 text-danger">
           <Trash2 className="h-4 w-4" /> Delete {isDir ? "folder" : "file"}?
         </span>
       }
     >
       <div className="space-y-3 text-sm">
-        <div className="rounded-md bg-base-950 px-3 py-2 font-mono text-xs text-slate-200 break-all">/music/{entry.path}</div>
+        <div className="rounded-md bg-default px-3 py-2 font-mono text-xs text-foreground break-all">/music/{entry.path}</div>
         {preview.isLoading ? (
           <Spinner />
         ) : preview.error || !p ? (
           <ErrorBox error={preview.error ?? "No data"} />
         ) : (
-          <ul className="space-y-1 text-slate-300">
+          <ul className="space-y-1 text-foreground">
             <li>
               {isDir ? (
                 <>
-                  <span className="font-semibold text-slate-100">{plural(p.files, "file")}</span> (
+                  <span className="font-semibold text-foreground">{plural(p.files, "file")}</span> (
                   {bytes(p.bytes)}) will be permanently deleted from disk.
                 </>
               ) : (
@@ -797,31 +789,31 @@ function DeleteDialog({ entry, onClose, onDeleted }: { entry: FileEntry; onClose
             </li>
             {p.library_tracks > 0 ? (
               <li>
-                <span className="font-semibold text-slate-100">{plural(p.library_tracks, "track")}</span> will be removed from
+                <span className="font-semibold text-foreground">{plural(p.library_tracks, "track")}</span> will be removed from
                 Groovarr's library, so {p.library_tracks === 1 ? "it" : "they"} won't show up as missing. You can download{" "}
                 {p.library_tracks === 1 ? "it" : "them"} again later.
               </li>
             ) : (
-              <li className="text-slate-500">No library tracks are affected.</li>
+              <li className="text-muted">No library tracks are affected.</li>
             )}
             {p.linked_copies > 0 && (
-              <li className="text-slate-400">
+              <li className="text-muted">
                 Also contains hardlinked copies of {plural(p.linked_copies, "track")} stored elsewhere; those originals are kept.
               </li>
             )}
-            <li className="text-slate-500">Playlist (.m3u8) entries pointing at these files are removed and Navidrome rescans.</li>
+            <li className="text-muted">Playlist (.m3u8) entries pointing at these files are removed and Navidrome rescans.</li>
           </ul>
         )}
-        <div className="flex items-center gap-2 rounded-md border border-red-800/70 bg-red-950/30 px-3 py-2 text-red-200">
+        <div className="flex items-center gap-2 rounded-md border border-danger/50 bg-danger/10 px-3 py-2 text-danger">
           <AlertTriangle className="h-4 w-4 shrink-0" /> This cannot be undone.
         </div>
         <div className="flex justify-end gap-2 pt-1">
-          <button className="btn-secondary" onClick={onClose} disabled={del.isPending}>
+          <Button variant="secondary"  onPress={onClose} isDisabled={del.isPending}>
             Cancel
-          </button>
-          <button className="btn-danger" onClick={() => del.mutate()} disabled={del.isPending || !p} autoFocus={false}>
+          </Button>
+          <Button variant="danger"  onPress={() => del.mutate()} isDisabled={del.isPending || !p} autoFocus={false}>
             {del.isPending ? <Spinner size={16} /> : <Trash2 className="h-4 w-4" />} Delete permanently
-          </button>
+          </Button>
         </div>
       </div>
     </Modal>

@@ -1,15 +1,19 @@
+import { Button } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, FolderOpen, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderOpen, RotateCcw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ALL_STATES, api, type ItemState, type RequestSummary } from "../api";
 import { ItemDrawer, ItemTable } from "../components/items";
+import { GlassCard } from "../components/glass";
 import { useToast } from "../components/toast";
 import {
   ConfirmButton,
   Cover,
   EmptyState,
   ErrorBox,
+  CheckboxField,
+  SearchInput,
   PageHeader,
   PageLoader,
   Pager,
@@ -61,7 +65,7 @@ export function QueuePage() {
           </div>
         }
         actions={
-          <ConfirmButton className="btn-secondary" confirmLabel="Clear completed?" onConfirm={() => clear.mutate()} disabled={!counts.completed}>
+          <ConfirmButton confirmLabel="Clear completed?" onConfirm={() => clear.mutate()} disabled={!counts.completed}>
             <Trash2 className="h-4 w-4" /> Clear completed
           </ConfirmButton>
         }
@@ -96,10 +100,7 @@ function RequestsView({ openRequest, onOpenItem }: { openRequest: string | null;
   if (q.error || !q.data) return <ErrorBox error={q.error} />;
   return (
     <div className="space-y-3">
-      <label className="flex items-center gap-2 text-sm text-slate-400">
-        <input type="checkbox" className="accent-[#35c5a4]" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} />
-        Only requests with unfinished tracks
-      </label>
+      <CheckboxField checked={activeOnly} onChange={setActiveOnly} label="Only requests with unfinished tracks" />
       {q.data.requests.length === 0 ? (
         <EmptyState title="Nothing queued yet">
           Search for an album, playlist or artist and queue it.
@@ -149,21 +150,21 @@ function RequestCard({
   const pct = req.total ? (req.done / req.total) * 100 : 0;
   const kindLabel = { track: "Track", album: "Album", playlist: "Playlist", artist: "Artist" }[req.kind];
   return (
-    <div className="card">
+    <GlassCard hover>
       <div className="flex items-center gap-3 p-3 cursor-pointer" onClick={() => setOpen(!open)}>
-        {open ? <ChevronDown className="h-4 w-4 text-slate-500" /> : <ChevronRight className="h-4 w-4 text-slate-500" />}
+        {open ? <ChevronDown className="h-4 w-4 text-muted" /> : <ChevronRight className="h-4 w-4 text-muted" />}
         <Cover url={req.image_url} size="h-12 w-12" />
         <div className="min-w-0 flex-1">
-          <div className="text-slate-100 truncate">
-            <span className="text-slate-500">{kindLabel}:</span> {req.title}{" "}
-            <span className="text-slate-400">
+          <div className="text-foreground truncate">
+            <span className="text-muted">{kindLabel}:</span> {req.title}{" "}
+            <span className="text-muted">
               — {req.done}/{req.total} done
             </span>
           </div>
-          <div className="text-xs text-slate-500 truncate flex flex-wrap items-center gap-x-2">
+          <div className="text-xs text-muted truncate flex flex-wrap items-center gap-x-2">
             {req.subtitle && <span>{req.subtitle}</span>}
             <span>{relativeTime(req.created_at)}</span>
-            {req.source === "monitor" && <span className="text-teal-400">from monitored artist</span>}
+            {req.source === "monitor" && <span className="text-success">from monitored artist</span>}
             {req.destination_type === "playlist" && (
               <span className="flex items-center gap-1">
                 <FolderOpen className="h-3 w-3" /> {req.playlist_folder}/{req.copy_into_folder && " (copy into folder)"}
@@ -186,9 +187,9 @@ function RequestCard({
         </div>
         <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
           {(req.counts.failed ?? 0) > 0 && (
-            <button className="btn-secondary btn-sm" onClick={() => retry.mutate()} disabled={retry.isPending} title="Retry failed tracks">
+            <Button variant="secondary" size="sm"  onPress={() => retry.mutate()} isDisabled={retry.isPending} aria-label="Retry failed tracks">
               <RotateCcw className="h-3.5 w-3.5" /> Retry failed
-            </button>
+            </Button>
           )}
           <ConfirmButton
             confirmLabel="Remove request?"
@@ -200,7 +201,7 @@ function RequestCard({
         </div>
       </div>
       {open && (
-        <div className="border-t border-base-700">
+        <div className="border-t border-separator">
           {detail.isLoading ? (
             <div className="p-4">
               <Spinner />
@@ -214,7 +215,7 @@ function RequestCard({
           )}
         </div>
       )}
-    </div>
+    </GlassCard>
   );
 }
 
@@ -252,55 +253,50 @@ function ItemsView({ onOpenItem }: { onOpenItem: (id: number) => void }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-          <input
-            className="input !pl-8"
-            placeholder="Filter by title, album, artist"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setOffset(0);
-            }}
-          />
-        </div>
+        <SearchInput
+          label="Filter queue"
+          className="w-full sm:w-72"
+          placeholder="Filter by title, album, artist"
+          value={search}
+          onChange={(v) => {
+            setSearch(v);
+            setOffset(0);
+          }}
+        />
         <div className="flex flex-wrap gap-1">
           {ALL_STATES.map((s) => (
-            <button
+            <Button
+              size="sm"
               key={s}
-              onClick={() => toggleState(s)}
+              onPress={() => toggleState(s)}
               aria-pressed={states.has(s)}
-              className={`chip cursor-pointer transition-colors ${
-                states.has(s)
-                  ? "bg-accent text-base-950"
-                  : "bg-base-800 text-muted ring-1 ring-inset ring-base-700 hover:text-fg"
-              }`}
+              variant={states.has(s) ? "primary" : "secondary"}
             >
               {STATE_STYLES[s].label}
               {q.data?.counts[s] ? ` ${q.data.counts[s]}` : ""}
-            </button>
+            </Button>
           ))}
           {states.size > 0 && (
-            <button className="chip text-accent" onClick={() => setStates(new Set())}>
+            <Button variant="ghost" size="sm" onPress={() => setStates(new Set())}>
               clear
-            </button>
+            </Button>
           )}
         </div>
       </div>
       {selected.size > 0 && (
-        <div className="card flex flex-wrap items-center gap-2 p-2 border-accent/50">
-          <span className="text-sm text-slate-300 px-2">{selected.size} selected</span>
+        <GlassCard strong className="flex flex-wrap items-center gap-2 p-2 pop-in">
+          <span className="text-sm text-foreground px-2">{selected.size} selected</span>
           {(["retry", "watch", "unwatch", "cancel", "remove"] as const).map((a) => (
-            <button key={a} className="btn-secondary btn-sm capitalize" onClick={() => bulk.mutate(a)} disabled={bulk.isPending}>
+            <Button variant="secondary" size="sm" key={a} className="capitalize" onPress={() => bulk.mutate(a)} isDisabled={bulk.isPending}>
               {a}
-            </button>
+            </Button>
           ))}
-          <button className="btn-ghost btn-sm" onClick={() => setSelected(new Set())}>
+          <Button variant="ghost" size="sm"  onPress={() => setSelected(new Set())}>
             Deselect
-          </button>
-        </div>
+          </Button>
+        </GlassCard>
       )}
-      <div className="card">
+      <GlassCard>
         {q.isLoading ? (
           <PageLoader />
         ) : q.error || !q.data ? (
@@ -323,7 +319,7 @@ function ItemsView({ onOpenItem }: { onOpenItem: (id: number) => void }) {
             onToggleAll={(ids) => setSelected(new Set(ids))}
           />
         )}
-      </div>
+      </GlassCard>
       {q.data && <Pager total={q.data.total} limit={limit} offset={offset} onChange={setOffset} />}
     </div>
   );

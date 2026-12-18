@@ -57,3 +57,33 @@ Places where there was more than one reasonable way to do it, and what Groovarr 
 
 - **Single-item catalog endpoints** with search limits of 10 or less. These keep working under Spotify's
   development-mode restrictions.
+
+## v2: upgrades, Discover and the UI
+
+- **Additive migrations plus a backup, not downgrade scripts.** The v2 migration only adds tables, so v1.1 can
+  still read the database. Before migrating, Groovarr copies the database to `/config/backups/pre-v2-<timestamp>.db`
+  and checks afterwards that no table or column disappeared. If a migration fails it restores the copy and starts on
+  the old schema with an error banner. If the backup can't be written, it doesn't migrate at all. Rolling back
+  means restoring that file (no `downgrade()`).
+- **New settings are inert until you opt in.** Discover is off, so the daily task exists but does nothing. The UI
+  settings only change the look.
+- **Spotify is still the source of truth.** ListenBrainz and MusicBrainz only produce ideas. A suggestion is kept
+  only if it can be found on Spotify (by exact name for artists, by edition-collapsed title plus artist for
+  albums); everything else is discarded. Spotify's Recommendations and Related Artists endpoints are deprecated, so
+  they aren't used.
+- **Taste profile = owned tracks per artist.** The primary artist counts as 1 per track and featured artists as a
+  quarter. Seeds are the top artists. A candidate's score is the sum over seeds of seed weight × ListenBrainz
+  similarity, so artists similar to several of your favourites rise to the top.
+- **Pages never call external APIs.** Discover and the dashboard read only the cache. Ownership and dismissals are
+  applied when reading, so something you just added or dismissed disappears immediately, without waiting for the
+  next refresh. Albums that are already queued count as owned.
+- **Two lanes for Spotify.** Calls made for you run immediately. The Discover task's calls wait until none of yours
+  are in flight, in small batches with a pause between them, through the same client throttle and 429 handling.
+- **Dashboard numbers come from a cache.** Navidrome and slskd numbers refresh in the background every 45 seconds,
+  the disk total every 15 minutes. A failed refresh keeps the last value and marks it stale, so the page never
+  waits on a service that is down.
+- **Previews use the Spotify embed.** No local audio and no `preview_url`, so there is nothing to host or license
+  and no new keys. The cost is that clips are 30 seconds unless you're logged in to Spotify in that browser.
+- **One theme source.** Colors, blur and motion come from shared tokens and a few wrapper components, and
+  "Reduce effects" (also set automatically for low-power devices and `prefers-reduced-motion`) turns blur and
+  animation off in one place.

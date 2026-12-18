@@ -303,6 +303,12 @@ async def db_backup(ctx: AppContext, tlog: TaskLog) -> str | None:
     return f"backup written to {dest.name}"
 
 
+async def discover_refresh(ctx: AppContext, tlog: TaskLog) -> str | None:
+    from app.services.discover import run_discover
+
+    return await run_discover(ctx, tlog, ctx.listenbrainz, ctx.musicbrainz)
+
+
 TASKS: list[TaskDef] = [
     TaskDef("watch_retries", "Watch retries",
             "Re-searches watched (unavailable) tracks about hourly, only when the search budget has spare capacity.",
@@ -326,6 +332,10 @@ TASKS: list[TaskDef] = [
     TaskDef("stale_cleanup", "Stale cleanup",
             "Removes Groovarr's own temp files and failed partial downloads older than 7 days.", 86400, stale_cleanup,
             min_interval=3600),
+    TaskDef("discover_refresh", "Discover refresh",
+            "Builds recommendations from ListenBrainz and MusicBrainz (slowly, at low priority) and matches them on "
+            "Spotify. Does nothing until Discover is turned on in Settings.",
+            86400, discover_refresh, min_interval=3600),
     TaskDef("db_backup", "Database backup", "Backs up the database to /config/backups (keeps 7).", 86400, db_backup,
             min_interval=3600),
 ]

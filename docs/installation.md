@@ -31,6 +31,10 @@ When it's done, open `http://<server>:8484`. The setup wizard has three steps:
 
 You can run the wizard again any time from **Settings**.
 
+### Upgrading
+
+Run `./setup.sh upgrade` (or `git pull && docker compose up -d --build`). See [Upgrading to v2](upgrading.md).
+
 ### Running setup.sh again
 
 It's safe to re-run. If a `.env` already exists, you can keep it, change a few values, or start over.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 import shutil
 import time
 import uuid
@@ -146,7 +147,7 @@ class MockSpotifyApi:
         parts = [p for p in path.replace("https://api.spotify.com/v1", "").split("?")[0].split("/") if p]
         c = CATALOG
         if parts[0] == "search":
-            q = normalize(str(params.get("q", "")))
+            q = normalize(re.sub(r"\b(?:album|artist|track):", " ", str(params.get("q", ""))))  # field filters
             words = q.split()
 
             def hit(text: str) -> bool:
@@ -211,6 +212,10 @@ class MockSlskd:
 
     async def downloads_dir(self) -> str | None:
         return str(self.root)
+
+    async def stats(self) -> dict[str, Any]:
+        active = [t for t in self.transfers.values() if t.get("state") == "InProgress"]
+        return {"transfer_speed_bps": 0, "active_transfers": len(active), "share_status": "ok"}
 
     async def rescan_shares(self) -> None:
         self._require_up()
@@ -340,6 +345,44 @@ class MockNavidrome:
 
     async def scan_status(self) -> dict[str, Any]:
         return {"scanning": False, "count": 0}
+
+    async def stats(self) -> dict[str, Any]:
+        return {"total_songs": 0, "last_scan": None, "scanning": False}
+
+
+class MockMusicBrainz:
+    """Deterministic MusicBrainz: ids are derived from names; every catalog artist 'exists'."""
+
+    async def aclose(self) -> None:
+        return None
+
+    async def search_artist(self, name: str) -> list[dict[str, Any]]:
+        return [{"mbid": f"mbid-{normalize(name).replace(' ', '-')}", "name": name, "score": 100}]
+
+    async def release_groups(self, mbid: str, limit: int = 5) -> list[dict[str, Any]]:
+        return []
+
+
+class MockListenBrainz:
+    """Every artist in the fake catalog is 'similar' to every other one."""
+
+    async def aclose(self) -> None:
+        return None
+
+    async def similar_artists(self, mbid: str, limit: int = 20) -> list[dict[str, Any]]:
+        out = []
+        for i, a in enumerate(CATALOG.artists.values()):
+            other = f"mbid-{normalize(a['name']).replace(' ', '-')}"
+            if other != mbid:
+                out.append({"mbid": other, "name": a["name"], "score": 0.9 - i * 0.1})
+        return out
+
+    async def top_release_groups(self, mbid: str, limit: int = 3) -> list[dict[str, Any]]:
+        for a in CATALOG.artists.values():
+            if mbid == f"mbid-{normalize(a['name']).replace(' ', '-')}":
+                return [{"mbid": "x", "title": al["name"], "listens": 1}
+                        for al in CATALOG.albums.values() if al["artists"][0]["id"] == a["id"]][:limit]
+        return []
 
 
 class MockLrclib:

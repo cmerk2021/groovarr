@@ -1,8 +1,9 @@
+import { Input, Button } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, KeyRound, LogOut, Save, Undo2, Wand2, Zap } from "lucide-react";
+import { Check, KeyRound, LogOut, Save, Sparkles, Undo2, Wand2, Zap } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, type SettingsPayload } from "../api";
+import { api, type Settings, type SettingsPayload } from "../api";
 import {
   BoolToggle,
   ConnectionsForm,
@@ -17,48 +18,110 @@ import {
 } from "../components/SettingsForms";
 import { LyricsUpgradePanel } from "../components/LyricsUpgrade";
 import { useToast } from "../components/toast";
-import { ErrorBox, Field, PageHeader, PageLoader, Spinner, Tabs, Toggle } from "../components/ui";
+import { GlassCard } from "../components/glass";
+import { ConfirmButton, ErrorBox, Field, Notice, PageHeader, PageLoader, SelectField, Spinner, Tabs, Toggle } from "../components/ui";
+import { openWelcome } from "../components/Welcome";
+import { useAppearance } from "../lib/appearance";
+import type { BackgroundStyle, ThemePref } from "../lib/appearance";
 
-type Tab = "connections" | "library" | "matching" | "limits" | "general";
+type Tab = "connections" | "library" | "downloads" | "lyrics" | "discover" | "appearance" | "system";
 const TABS: { key: Tab; label: string }[] = [
   { key: "connections", label: "Connections" },
   { key: "library", label: "Library" },
-  { key: "matching", label: "Matching" },
-  { key: "limits", label: "Limits & resilience" },
-  { key: "general", label: "General" },
+  { key: "downloads", label: "Downloads" },
+  { key: "lyrics", label: "Lyrics" },
+  { key: "discover", label: "Discover" },
+  { key: "appearance", label: "Appearance" },
+  { key: "system", label: "System" },
 ];
+// v1 bookmarks (?tab=matching|limits|general) keep working
+const LEGACY_TABS: Record<string, Tab> = { matching: "downloads", limits: "downloads", general: "system" };
+
+/** Settings each tab owns; "Reset to defaults" restores exactly these (never secrets or credentials). */
+const TAB_KEYS: Record<Tab, (keyof Settings)[]> = {
+  connections: [
+    "navidrome_url", "navidrome_username", "slskd_url", "slskd_username", "slskd_download_path", "slskd_share_scan",
+    "spotify_market",
+  ],
+  library: [
+    "library_format", "custom_ffmpeg_args", "custom_extension", "skip_if_matching", "transcode_jobs", "folder_pattern",
+    "playlist_pattern", "retag_existing", "replaygain_enabled", "replaygain_target", "archive_originals", "delete_originals",
+  ],
+  downloads: [
+    "auto_threshold", "floor_threshold", "duration_tolerance", "max_attempts", "min_lossy_bitrate", "spectral_check",
+    "spectral_cutoff_khz", "max_concurrent_searches", "search_min_gap", "searches_per_hour", "search_burst",
+    "max_concurrent_downloads", "slskd_search_timeout", "search_cache_ttl", "download_stall_minutes", "min_free_gb",
+    "scan_debounce", "scan_max_wait",
+  ],
+  lyrics: ["lyrics_mode", "lyrics_word_sync"],
+  discover: ["discover_enabled", "discover_refresh_hours"],
+  appearance: ["appearance_theme", "appearance_reduce_effects", "appearance_background"],
+  system: ["log_level"],
+};
 
 export function SettingsPage() {
   const [params, setParams] = useSearchParams();
-  const tab = (TABS.find((t) => t.key === params.get("tab"))?.key ?? "connections") as Tab;
+  const raw = params.get("tab") ?? "";
+  const tab = (TABS.find((t) => t.key === raw)?.key ?? LEGACY_TABS[raw] ?? "connections") as Tab;
   const q = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   const draft = useDraft(q.data);
   const qc = useQueryClient();
   const toast = useToast();
+  const appearance = useAppearance();
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const afterSave = (data: SettingsPayload, msg: string) => {
+    qc.setQueryData(["settings"], data);
+    draft.reset();
+    setSavedAt(Date.now());
+    toast.success(msg);
+    qc.invalidateQueries({ queryKey: ["status"] });
+    qc.invalidateQueries({ queryKey: ["dashboard"] });
+    appearance.set({
+      theme: data.settings.appearance_theme,
+      reduce: data.settings.appearance_reduce_effects,
+      background: data.settings.appearance_background,
+    });
+  };
   const save = useMutation({
     mutationFn: () => api.saveSettings(draft.changes()),
-    onSuccess: (data) => {
-      qc.setQueryData(["settings"], data);
-      draft.reset();
-      toast.success("Settings saved");
-      qc.invalidateQueries({ queryKey: ["status"] });
+    onSuccess: (data) => afterSave(data, "Settings saved"),
+    onError: (e) => toast.error(e),
+  });
+  const reset = useMutation({
+    mutationFn: () => {
+      const defaults = q.data!.defaults;
+      const values: Record<string, unknown> = {};
+      for (const k of TAB_KEYS[tab]) values[k] = defaults[k];
+      return api.saveSettings(values);
     },
+    onSuccess: (data) => afterSave(data, `${TABS.find((t) => t.key === tab)?.label} settings reset to defaults`),
     onError: (e) => toast.error(e),
   });
   if (q.isLoading) return <PageLoader />;
   if (q.error || !q.data) return <ErrorBox error={q.error} />;
   const payload = q.data;
+  const changeTab = (t: Tab) => {
+    setSavedAt(null);
+    setParams({ tab: t }, { replace: true });
+  };
   return (
     <div className="pb-20">
       <PageHeader
         title="Settings"
         actions={
-          <Link to="/setup" className="btn-secondary">
-            <Wand2 className="h-4 w-4" /> Re-run setup wizard
-          </Link>
+          <>
+            <Link to="/setup">
+              <Button variant="secondary">
+                <Wand2 className="h-4 w-4" /> Re-run setup wizard
+              </Button>
+            </Link>
+            <Button variant="secondary" onPress={() => openWelcome("wizard")}>
+              <Sparkles className="h-4 w-4" /> v2 wizard
+            </Button>
+          </>
         }
       />
-      <Tabs tabs={TABS} value={tab} onChange={(t) => setParams({ tab: t }, { replace: true })} />
+      <Tabs tabs={TABS} value={tab} onChange={changeTab} label="Settings sections" />
       {tab === "connections" && (
         <div className="space-y-4">
           {payload.mock && <MockControls />}
@@ -66,19 +129,38 @@ export function SettingsPage() {
         </div>
       )}
       {tab === "library" && <LibraryTab payload={payload} draft={draft} />}
-      {tab === "matching" && <MatchingTab draft={draft} />}
-      {tab === "limits" && <LimitsTab draft={draft} payload={payload} />}
-      {tab === "general" && <GeneralTab draft={draft} payload={payload} />}
+      {tab === "downloads" && (
+        <div className="space-y-4">
+          <MatchingTab draft={draft} />
+          <LimitsTab draft={draft} payload={payload} />
+        </div>
+      )}
+      {tab === "lyrics" && <LyricsTab draft={draft} />}
+      {tab === "discover" && <DiscoverTab draft={draft} />}
+      {tab === "appearance" && <AppearanceTab draft={draft} />}
+      {tab === "system" && <SystemTab draft={draft} payload={payload} />}
+
+      <div className="flex items-center gap-3 mt-6">
+        <ConfirmButton confirmLabel="Reset this tab?" disabled={reset.isPending} onConfirm={() => reset.mutate()}>
+          <Undo2 className="h-3.5 w-3.5" /> Reset to defaults
+        </ConfirmButton>
+        {tab === "connections" && <span className="text-xs text-muted">Credentials are never reset.</span>}
+        {savedAt && !draft.dirty && (
+          <span className="flex items-center gap-1.5 text-sm text-success fade-in" role="status">
+            <Check className="h-4 w-4" /> Saved
+          </span>
+        )}
+      </div>
 
       {draft.dirty && (
-        <div className="fixed bottom-0 left-0 right-0 lg:left-56 z-30 border-t border-base-700 bg-base-900/95 backdrop-blur px-4 py-3 flex items-center justify-end gap-2">
-          <span className="text-sm text-slate-400 mr-auto">You have unsaved changes.</span>
-          <button className="btn-ghost" onClick={draft.reset}>
+        <div className="fixed bottom-3 left-3 right-3 lg:left-[16.5rem] z-30 glass glass-strong rounded-2xl px-4 py-3 flex items-center justify-end gap-2 pop-in">
+          <span className="text-sm text-muted mr-auto">You have unsaved changes.</span>
+          <Button variant="ghost" onPress={draft.reset}>
             <Undo2 className="h-4 w-4" /> Discard
-          </button>
-          <button className="btn-primary" onClick={() => save.mutate()} disabled={save.isPending}>
+          </Button>
+          <Button onPress={() => save.mutate()} isDisabled={save.isPending}>
             {save.isPending ? <Spinner /> : <Save className="h-4 w-4" />} Save
-          </button>
+          </Button>
         </div>
       )}
     </div>
@@ -87,11 +169,11 @@ export function SettingsPage() {
 
 function Section({ title, children, description }: { title: string; children: ReactNode; description?: ReactNode }) {
   return (
-    <div className="card p-5">
-      <h2 className="font-semibold text-slate-100">{title}</h2>
-      {description && <p className="text-xs text-slate-500 mt-0.5">{description}</p>}
+    <GlassCard className="p-5">
+      <h2 className="font-semibold">{title}</h2>
+      {description && <p className="text-xs text-muted mt-0.5">{description}</p>}
       <div className="grid gap-4 md:grid-cols-2 mt-4">{children}</div>
-    </div>
+    </GlassCard>
   );
 }
 
@@ -113,11 +195,10 @@ function LibraryTab({ payload, draft }: { payload: SettingsPayload; draft: Draft
         {fmt === "custom" && (
           <>
             <Full>
-              <div className="flex gap-2 rounded-md border border-amber-700/60 bg-amber-950/30 p-3 text-sm text-amber-200">
-                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
-                Advanced: these arguments are passed to ffmpeg between the input and output file. Wrong arguments make
-                every track fail processing. Groovarr still wipes metadata and tags the result itself.
-              </div>
+              <Notice kind="warn" title="Advanced setting">
+                These arguments are passed to ffmpeg between the input and output file. Wrong arguments make every track
+                fail processing. Groovarr still wipes metadata and tags the result itself.
+              </Notice>
             </Full>
             <Field label="Custom ffmpeg arguments" help='e.g. -c:a libopus -b:a 128k'>
               <TextInput draft={draft} k="custom_ffmpeg_args" />
@@ -158,19 +239,7 @@ function LibraryTab({ payload, draft }: { payload: SettingsPayload; draft: Draft
           />
         </Full>
       </Section>
-      <Section title="Tags, lyrics and loudness">
-        <Field label="Lyrics (lrclib, lrc.red)">
-          <LyricsSelect draft={draft} />
-        </Field>
-        <BoolToggle
-          draft={draft}
-          k="lyrics_word_sync"
-          label="Word-synced lyrics (.elrc)"
-          description="Save Enhanced LRC as .elrc when word timings exist. Navidrome reads it; the plain .lrc is replaced."
-        />
-        <Full>
-          <LyricsUpgradePanel />
-        </Full>
+      <Section title="Loudness">
         <BoolToggle draft={draft} k="replaygain_enabled" label="Apply ReplayGain (rsgain)" />
         <Field label="ReplayGain target (LUFS)">
           <NumberInput draft={draft} k="replaygain_target" step={1} min={-30} max={-5} />
@@ -260,9 +329,9 @@ function LimitsTab({ draft, payload }: { draft: DraftApi; payload: SettingsPaylo
         <Full>
           <div className="flex flex-wrap gap-2">
             {Object.keys(payload.presets).map((p) => (
-              <button key={p} className="btn-secondary capitalize" onClick={() => preset.mutate(p)} disabled={preset.isPending}>
+              <Button variant="secondary" key={p} className="capitalize" onPress={() => preset.mutate(p)} isDisabled={preset.isPending}>
                 <Zap className="h-4 w-4" /> {p}
-              </button>
+              </Button>
             ))}
           </div>
         </Full>
@@ -307,7 +376,7 @@ function LimitsTab({ draft, payload }: { draft: DraftApi; payload: SettingsPaylo
   );
 }
 
-function GeneralTab({ draft, payload }: { draft: DraftApi; payload: SettingsPayload }) {
+function SystemTab({ draft, payload }: { draft: DraftApi; payload: SettingsPayload }) {
   const toast = useToast();
   const qc = useQueryClient();
   const [cur, setCur] = useState("");
@@ -332,40 +401,41 @@ function GeneralTab({ draft, payload }: { draft: DraftApi; payload: SettingsPayl
     <div className="space-y-4">
       <Section title="Logging">
         <Field label="Log level">
-          <select className="input" value={String(draft.value("log_level"))} onChange={(e) => draft.set("log_level", e.target.value)}>
-            {["DEBUG", "INFO", "WARNING", "ERROR"].map((l) => (
-              <option key={l}>{l}</option>
-            ))}
-          </select>
+          <SelectField
+            label="Log level"
+            value={String(draft.value("log_level"))}
+            onChange={(v) => draft.set("log_level", v)}
+            options={["DEBUG", "INFO", "WARNING", "ERROR"].map((l) => ({ value: l, label: l }))}
+          />
         </Field>
       </Section>
       <Section title="Account">
         <Field label="Current password">
-          <input className="input" type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
+          <Input type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
         </Field>
         <Field label="New password" help="At least 8 characters.">
-          <input className="input" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
+          <Input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
         </Field>
         <Full>
           <div className="flex gap-2">
-            <button className="btn-secondary" onClick={() => change.mutate()} disabled={!cur || next.length < 8 || change.isPending}>
+            <Button variant="secondary"  onPress={() => change.mutate()} isDisabled={!cur || next.length < 8 || change.isPending}>
               <KeyRound className="h-4 w-4" /> Change password
-            </button>
-            <button className="btn-ghost" onClick={() => logout.mutate()}>
+            </Button>
+            <Button variant="ghost"  onPress={() => logout.mutate()}>
               <LogOut className="h-4 w-4" /> Log out
-            </button>
+            </Button>
           </div>
         </Full>
       </Section>
-      <div className="card p-5 space-y-3">
-        <h2 className="font-semibold text-slate-100">Sharing on Soulseek</h2>
+      <GlassCard className="p-5 space-y-3">
+        <h2 className="font-semibold">Sharing on Soulseek</h2>
         <SharingNote text={payload.sharing_note} />
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-muted">
           Paths inside the container: music {payload.paths.music}, downloads {payload.paths.downloads}, originals{" "}
           {payload.paths.originals}
           {payload.paths.originals_mounted ? "" : " (not mounted)"}.
         </div>
-      </div>
+      </GlassCard>
     </div>
   );
 }
@@ -384,14 +454,132 @@ function MockControls() {
     onError: (e) => toast.error(e),
   });
   return (
-    <div className="card p-4 border-violet-700/50">
-      <div className="font-semibold text-violet-200 mb-2">Demo mode</div>
+    <GlassCard className="p-4">
+      <div className="font-semibold mb-2">Demo mode</div>
       <Toggle
         checked={up}
         onChange={(v) => toggle.mutate(v)}
         label="Mock slskd running"
         description="Turn off to watch Groovarr pause dependent work without failing items, then back on to resume."
       />
+    </GlassCard>
+  );
+}
+
+function LyricsTab({ draft }: { draft: DraftApi }) {
+  return (
+    <div className="space-y-4">
+      <Section title="Lyrics" description="Word-synced preferred, then line-synced, then plain. lrclib is the main source, lrc.red the fallback.">
+        <Field label="Lyrics (lrclib, lrc.red)">
+          <LyricsSelect draft={draft} />
+        </Field>
+        <BoolToggle
+          draft={draft}
+          k="lyrics_word_sync"
+          label="Word-synced lyrics (.elrc)"
+          description="Save Enhanced LRC as .elrc when word timings exist. Navidrome reads it; the plain .lrc is replaced."
+        />
+        <Full>
+          <LyricsUpgradePanel />
+        </Full>
+      </Section>
+    </div>
+  );
+}
+
+function DiscoverTab({ draft }: { draft: DraftApi }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const reset = useMutation({
+    mutationFn: api.resetDismissals,
+    onSuccess: () => {
+      toast.success("Dismissals cleared. Those suggestions may appear again.");
+      qc.invalidateQueries({ queryKey: ["discover"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+    onError: (e) => toast.error(e),
+  });
+  return (
+    <div className="space-y-4">
+      <Section
+        title="Discover"
+        description="Suggests artists and albums similar to your library using ListenBrainz and MusicBrainz (no account or API key). Results are matched on Spotify, which stays the source for tags and downloads."
+      >
+        <Full>
+          <BoolToggle
+            draft={draft}
+            k="discover_enabled"
+            label="Enable Discover"
+            description="Off by default. When on, a slow daily task builds the suggestions; nothing is fetched while you browse."
+          />
+        </Full>
+        <Field label="Refresh interval (hours)" help="How often the “Discover refresh” task runs (6 to 168). You can also run it from Tasks.">
+          <NumberInput draft={draft} k="discover_refresh_hours" min={6} max={168} />
+        </Field>
+        <Field label="Dismissed suggestions" help="“Not interested” choices are remembered until you reset them.">
+          <div>
+            <ConfirmButton confirmLabel="Reset dismissals?" disabled={reset.isPending} onConfirm={() => reset.mutate()}>
+              Reset dismissals
+            </ConfirmButton>
+          </div>
+        </Field>
+      </Section>
+    </div>
+  );
+}
+
+function AppearanceTab({ draft }: { draft: DraftApi }) {
+  const appearance = useAppearance();
+  return (
+    <div className="space-y-4">
+      <Section title="Look" description="Changes apply immediately; save to keep them on your other devices.">
+        <Field label="Theme">
+          <SelectField
+            label="Theme"
+            value={String(draft.value("appearance_theme"))}
+            onChange={(v) => {
+              draft.set("appearance_theme", v);
+              appearance.set({ theme: v as ThemePref });
+            }}
+            options={[
+              { value: "dark", label: "Dark" },
+              { value: "light", label: "Light" },
+              { value: "system", label: "Match system" },
+            ]}
+          />
+        </Field>
+        <Field label="Background" help="Adaptive tints the page from the cover art on album, artist and track pages.">
+          <SelectField
+            label="Background"
+            value={String(draft.value("appearance_background"))}
+            onChange={(v) => {
+              draft.set("appearance_background", v);
+              appearance.set({ background: v as BackgroundStyle });
+            }}
+            options={[
+              { value: "adaptive", label: "Adaptive (cover art / page colour)" },
+              { value: "gradient", label: "Page colour gradient" },
+              { value: "solid", label: "Solid" },
+            ]}
+          />
+        </Field>
+        <Full>
+          <Toggle
+            checked={Boolean(draft.value("appearance_reduce_effects"))}
+            onChange={(v) => {
+              draft.set("appearance_reduce_effects", v);
+              appearance.set({ reduce: v });
+            }}
+            label="Reduce effects"
+            description="No blur, no animation, solid surfaces. Easier on slow devices and for motion sensitivity."
+          />
+        </Full>
+        {appearance.lowPower && (
+          <Full>
+            <Notice kind="info">Effects are off automatically because {appearance.lowPower}.</Notice>
+          </Full>
+        )}
+      </Section>
     </div>
   );
 }

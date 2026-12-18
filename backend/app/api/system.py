@@ -56,6 +56,7 @@ async def app_status() -> dict[str, Any]:
         "scans": ctx.scans.snapshot() if ctx.scans else None,
         "counts": counts,
         "library_total": library_total,
+        "upgrade_error": ctx.upgrade_error,
         "tools": {"ffmpeg": ffmpeg_available(), "rsgain": rsgain_available()},
     }
 

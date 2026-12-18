@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import functools
 import re
 import time
 from datetime import timedelta
@@ -257,6 +258,29 @@ def collapse_editions(albums: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _prioritized(fn):  # type: ignore[no-untyped-def]
+    """Two-lane access to the Spotify rate budget.
+
+    User-initiated calls (the default) run immediately and are counted. Calls made with
+    ``background=True`` (the Discover task) wait until no user call is in flight, so they
+    always sit below searches the user is waiting on. Both lanes share the client's throttle
+    and its 429 handling.
+    """
+
+    @functools.wraps(fn)
+    async def wrapper(self, *args, background: bool = False, **kwargs):  # type: ignore[no-untyped-def]
+        if background:
+            await self._wait_for_users()
+            return await fn(self, *args, **kwargs)
+        self._user_active += 1
+        try:
+            return await fn(self, *args, **kwargs)
+        finally:
+            self._user_active -= 1
+
+    return wrapper
+
+
 class SpotifyService:
     """Cached, normalized catalog access."""
 
@@ -272,6 +296,13 @@ class SpotifyService:
     def __init__(self, api: SpotifyApi, market: str = "US") -> None:
         self.api = api
         self.market = market or "US"
+        self._user_active = 0  # user-initiated calls currently in flight
+
+    async def _wait_for_users(self, poll: float = 0.25, max_wait: float = 120.0) -> None:
+        waited = 0.0
+        while self._user_active > 0 and waited < max_wait:
+            await asyncio.sleep(poll)
+            waited += poll
 
     # --- cache helpers -----------------------------------------------------
     def _cache_get(self, key: str) -> dict[str, Any] | None:
@@ -310,6 +341,7 @@ class SpotifyService:
         return items
 
     # --- catalog -----------------------------------------------------------
+    @_prioritized
     async def search(self, q: str, types: str = "artist,album,track", limit: int = 10) -> dict[str, Any]:
         key = f"search:{types}:{limit}:{normalize(q)}"
         cached = self._cache_get(key)
@@ -324,6 +356,7 @@ class SpotifyService:
         self._cache_put(key, "search", out)
         return out
 
+    @_prioritized
     async def track(self, track_id: str) -> dict[str, Any]:
         key = f"track:{track_id}"
         cached = self._cache_get(key)
@@ -334,6 +367,7 @@ class SpotifyService:
         self._cache_put(key, "track", out)
         return out
 
+    @_prioritized
     async def album(self, album_id: str) -> dict[str, Any]:
         key = f"album:{album_id}"
         cached = self._cache_get(key)
@@ -360,6 +394,7 @@ class SpotifyService:
         self._cache_put(key, "album", out)
         return out
 
+    @_prioritized
     async def artist(self, artist_id: str) -> dict[str, Any]:
         key = f"artist:{artist_id}"
         cached = self._cache_get(key)
@@ -369,6 +404,7 @@ class SpotifyService:
         self._cache_put(key, "artist", out)
         return out
 
+    @_prioritized
     async def artist_albums(self, artist_id: str, use_cache: bool = True) -> list[dict[str, Any]]:
         key = f"artist_albums:{artist_id}"
         if use_cache:
@@ -384,6 +420,7 @@ class SpotifyService:
         self._cache_put(key, "artist_albums", {"albums": albums})
         return albums
 
+    @_prioritized
     async def playlist(self, playlist_id: str) -> dict[str, Any]:
         key = f"playlist:{playlist_id}"
         cached = self._cache_get(key)

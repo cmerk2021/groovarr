@@ -27,12 +27,97 @@ export const ALL_STATES: ItemState[] = [
   "cancelled",
 ];
 
+export interface UserFlags {
+  v2_intro_seen: boolean;
+  v2_wizard_done: boolean;
+}
+
 export interface AuthStatus {
   needs_admin: boolean;
   authenticated: boolean;
   username: string | null;
   setup_complete: boolean;
   mock: boolean;
+  flags?: UserFlags;
+  app_version?: string;
+  upgrade_error?: string | null;
+}
+
+export interface Recommendation {
+  id: number;
+  kind: "artist" | "album";
+  spotify_id: string;
+  name: string;
+  subtitle: string | null;
+  image_url: string | null;
+  reason: string;
+  source: "listenbrainz" | "musicbrainz";
+  spotify_artist_id: string | null;
+}
+
+export interface DiscoverList {
+  enabled: boolean;
+  items: Recommendation[];
+  total: number;
+  building: boolean;
+  progress: { done: number; total: number } | null;
+  last_run: string | null;
+  dismissed_count: number;
+}
+
+export interface DashboardData {
+  generated_at: string;
+  version: string;
+  library: { tracks: number; albums: number; artists: number; disk_bytes: number };
+  queue: { counts: Partial<Record<ItemState, number>>; active: number; pending_approvals: number };
+  downloads_today: number;
+  health: HealthSnapshot;
+  navidrome: { stale: boolean; updated_at: string | null; total_songs: number | null; last_scan: string | null; scanning: boolean };
+  slskd: {
+    stale: boolean;
+    updated_at: string | null;
+    transfer_speed_bps: number | null;
+    share_status: "ok" | "scanning" | "unknown" | null;
+    active_transfers: number | null;
+  };
+  live: {
+    id: number;
+    title: string;
+    artists: string[];
+    album: string;
+    state: ItemState;
+    progress: number;
+    image_url: string | null;
+  }[];
+  attention: {
+    kind: "failed" | "unavailable" | "missing" | "awaiting_approval";
+    id: number;
+    title: string;
+    subtitle: string;
+    image_url: string | null;
+    state: string;
+    error: string | null;
+    request_id: number | null;
+  }[];
+  discover: {
+    enabled: boolean;
+    building: boolean;
+    progress: { done: number; total: number } | null;
+    show: boolean;
+    items: Recommendation[];
+  };
+}
+
+export interface AboutInfo {
+  app_version: string;
+  schema_version: number;
+  schema_revision: string;
+  first_v2_start: string | null;
+  previous_version: string | null;
+  backup: { path: string | null; created_at: string | null };
+  upgrade_error: string | null;
+  python: string;
+  tools: { ffmpeg: boolean; rsgain: boolean };
 }
 
 export interface ArtistRef {
@@ -527,6 +612,14 @@ export interface Settings {
   scan_max_wait: number;
   log_level: "DEBUG" | "INFO" | "WARNING" | "ERROR";
   setup_complete: boolean;
+  // v2
+  discover_enabled: boolean;
+  discover_refresh_hours: number;
+  appearance_theme: "dark" | "light" | "system";
+  appearance_reduce_effects: boolean;
+  appearance_background: "adaptive" | "gradient" | "solid";
+  dashboard_show_discover: boolean;
+  dashboard_discover_count: number;
 }
 
 export const SECRET_FIELDS = [
@@ -664,6 +757,7 @@ export const api = {
     post<Ok & { username: string }>("/auth/setup-admin", { username, password }),
   login: (username: string, password: string) => post<Ok & { username: string }>("/auth/login", { username, password }),
   logout: () => post<Ok>("/auth/logout"),
+  setFlags: (flags: Partial<UserFlags>) => put<{ flags: UserFlags }>("/auth/flags", flags),
   changePassword: (current_password: string, new_password: string) =>
     post<Ok>("/auth/change-password", { current_password, new_password }),
 
@@ -729,6 +823,15 @@ export const api = {
   fileMetadata: (path: string) => get<FileMetadata>(`/files/metadata${qs({ path })}`),
   deletePreview: (path: string) => post<DeletePreview>("/files/delete", { path, dry_run: true }),
   deleteFile: (path: string) => post<DeleteResult>("/files/delete", { path }),
+
+  // v2: dashboard, discover, about
+  dashboard: () => get<DashboardData>("/dashboard"),
+  discover: (params: { kind?: string; q?: string; limit?: number; offset?: number }) =>
+    get<DiscoverList>(`/discover${qs(params)}`),
+  dismissRecommendation: (id: number) => post<Ok>(`/discover/${id}/dismiss`),
+  resetDismissals: () => post<Ok>("/discover/dismissals/reset"),
+  refreshDiscover: () => post<Ok>("/discover/refresh"),
+  about: () => get<AboutInfo>("/about"),
 
   // system
   status: () => get<AppStatus>("/status"),

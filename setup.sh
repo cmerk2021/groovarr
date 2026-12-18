@@ -4,6 +4,7 @@
 #
 #   ./setup.sh                    interactive install / reconfigure (re-runnable)
 #   ./setup.sh --non-interactive  read everything from environment variables
+#   ./setup.sh upgrade            pull the latest version, rebuild and restart (keeps all your settings)
 #   ./setup.sh uninstall [--yes]  remove Groovarr (never touches your music)
 #   ./setup.sh --help
 # =============================================================================
@@ -35,7 +36,7 @@ die()   { err "$*"; exit 1; }
 title() { printf '\n%s\n' "${C_B}$*${C_0}"; }
 
 usage() {
-    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
     cat <<'EOF'
 
 Environment variables used by --non-interactive (required: MUSIC_PATH, DOWNLOADS_PATH):
@@ -51,6 +52,7 @@ EOF
 while [ $# -gt 0 ]; do
     case "$1" in
         uninstall) MODE="uninstall" ;;
+        upgrade) MODE="upgrade" ;;
         --non-interactive|-n) NON_INTERACTIVE=1 ;;
         --yes|-y) ASSUME_YES=1 ;;
         -h|--help) usage; exit 0 ;;
@@ -422,6 +424,15 @@ do_install() {
     command -v curl >/dev/null 2>&1 || warn "curl not found: connection tests will be skipped"
 
     local reuse=0
+    if [ -f "$ENV_FILE" ] && [ "$NON_INTERACTIVE" != 1 ] && existing_install; then
+        title "An existing Groovarr install was found"
+        echo "  Upgrading keeps your settings, library and database (a backup of the database is made automatically)."
+        if confirm "Upgrade it now (git pull, rebuild, restart)?" y; then
+            do_upgrade
+            return 0
+        fi
+        info "continuing with the regular setup instead"
+    fi
     if [ -f "$ENV_FILE" ]; then
         load_env_file
         if [ "$NON_INTERACTIVE" = 1 ]; then
@@ -474,6 +485,49 @@ do_install() {
         if curl -fsS --max-time 3 "http://127.0.0.1:$port/api/health" >/dev/null 2>&1; then
             ok "Groovarr is running: open http://$ip:$port"
             echo "  The setup wizard will ask you to create the admin account."
+            return 0
+        fi
+        sleep 2
+    done
+    warn "Groovarr did not answer yet. Check: ${COMPOSE[*]} logs -f groovarr"
+}
+
+# ------------------------------------------------------------------- upgrade
+existing_install() { # a .env plus a compose file, or an existing groovarr container
+    [ -f "$ENV_FILE" ] && { [ -f "$COMPOSE_FILE" ] || docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$CONTAINER_NAME"; }
+}
+
+do_upgrade() {
+    echo "${C_B}Groovarr upgrade${C_0}"
+    check_docker
+    [ -f "$ENV_FILE" ] || die "no .env found in $SCRIPT_DIR: this doesn't look like an installed copy. Run ./setup.sh to install."
+    load_env_file
+    [ -f "$COMPOSE_FILE" ] || { warn "docker-compose.yml is missing; regenerating it from .env"; write_compose; }
+    local image="${VAL[GROOVARR_IMAGE]:-$DEFAULT_IMAGE}" port="${VAL[GROOVARR_PORT]:-8484}" config
+    config="$(abspath "${VAL[CONFIG_PATH]:-./config}")"
+
+    title "Fetching the latest version"
+    if [ -d "$SCRIPT_DIR/.git" ] && command -v git >/dev/null 2>&1; then
+        if git pull --ff-only; then ok "source is up to date"
+        else die "git pull failed (local changes or diverged history?). Resolve it, then run ./setup.sh upgrade again. Nothing was restarted."; fi
+    else
+        info "not a git checkout; skipping git pull (the image will be pulled/rebuilt as configured)"
+    fi
+
+    title "Rebuilding and restarting"
+    info "on first start of a new major version Groovarr backs up its database to $config/backups before migrating"
+    if [ "$image" = "$DEFAULT_IMAGE" ]; then
+        "${COMPOSE[@]}" -f "$COMPOSE_FILE" build
+    else
+        "${COMPOSE[@]}" -f "$COMPOSE_FILE" pull
+    fi
+    "${COMPOSE[@]}" -f "$COMPOSE_FILE" up -d
+    info "waiting for Groovarr to become healthy"
+    for _ in $(seq 1 60); do
+        if curl -fsS --max-time 3 "http://127.0.0.1:$port/api/health" >/dev/null 2>&1; then
+            ok "Groovarr is running again: open http://localhost:$port"
+            echo "  Your settings, queue and library were kept. See About in the sidebar for the version."
+            echo "  To roll back: pin the previous image tag in .env (GROOVARR_IMAGE) and restore the pre-v2 backup (see README)."
             return 0
         fi
         sleep 2
@@ -557,4 +611,8 @@ do_uninstall() {
     echo "  (audio, .m3u8, .lrc, cover.jpg) were left exactly as they were."
 }
 
-if [ "$MODE" = "uninstall" ]; then do_uninstall; else do_install; fi
+case "$MODE" in
+    uninstall) do_uninstall ;;
+    upgrade) do_upgrade ;;
+    *) do_install ;;
+esac

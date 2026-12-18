@@ -1,9 +1,11 @@
+import { Button } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Eye, EyeOff, RotateCcw, Search, Trash2, UserX } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, type ApprovalItem, type Candidate, type ItemSummary } from "../api";
 import { CandidateTable, ItemDrawer, ItemInfoLine, useItemAction } from "../components/items";
+import { GlassCard } from "../components/glass";
 import { useToast } from "../components/toast";
 import { ConfirmButton, Cover, EmptyState, ErrorBox, PageHeader, PageLoader, StateBadge } from "../components/ui";
 import { absoluteTime, formatDuration, relativeTime } from "../lib/format";
@@ -65,12 +67,12 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
     onError: (e) => toast.error(e),
   });
   return (
-    <div className="card p-4">
+    <GlassCard className="p-4">
       <div className="flex flex-wrap items-start gap-4 mb-3">
         <Cover url={item.image_url} size="h-14 w-14" />
         <div className="min-w-0 flex-1">
-          <div className="text-lg text-slate-100">{item.title}</div>
-          <div className="text-sm text-slate-400">
+          <div className="text-lg text-foreground">{item.title}</div>
+          <div className="text-sm text-muted">
             {item.artists.join(", ")} · {item.album} · #{item.track_number} · {formatDuration(item.duration_ms)}
           </div>
           <div className="mt-1">
@@ -78,16 +80,16 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
           </div>
         </div>
         <div className="flex gap-2">
-          <button className="btn-secondary btn-sm" onClick={() => research.mutate()} disabled={research.isPending}>
+          <Button variant="secondary" size="sm"  onPress={() => research.mutate()} isDisabled={research.isPending}>
             <Search className="h-3.5 w-3.5" /> Search again
-          </button>
+          </Button>
           <ConfirmButton confirmLabel="Reject all?" onConfirm={() => reject.mutate()} disabled={reject.isPending}>
             <Ban className="h-3.5 w-3.5" /> Reject
           </ConfirmButton>
         </div>
       </div>
       <CandidateTable candidates={item.candidates} onApprove={(c) => approve.mutate(c)} approving={approve.isPending} />
-    </div>
+    </GlassCard>
   );
 }
 
@@ -120,47 +122,47 @@ export function WantedPage() {
         subtitle="Tracks nobody is sharing right now. Watched tracks are retried about hourly when the search budget has room."
         actions={
           unavailable.length > 0 && (
-            <button className="btn-secondary" onClick={watchAll} disabled={action.isPending}>
+            <Button variant="secondary"  onPress={watchAll} isDisabled={action.isPending}>
               <Eye className="h-4 w-4" /> Watch all unavailable
-            </button>
+            </Button>
           )
         }
       />
       <section>
-        <h2 className="label">Watching ({watching.length})</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">Watching ({watching.length})</h2>
         <WantedList
           items={watching}
           empty="No watched tracks."
           onOpen={setOpenItem}
           render={(i) => (
             <>
-              <span className="text-xs text-teal-300" title={absoluteTime(i.next_retry_at)}>
+              <span className="text-xs text-success" title={absoluteTime(i.next_retry_at)}>
                 next try {relativeTime(i.next_retry_at)}
               </span>
-              <button className="btn-secondary btn-sm" onClick={() => action.mutate({ id: i.id, action: "retry" })}>
+              <Button variant="secondary" size="sm"  onPress={() => action.mutate({ id: i.id, action: "retry" })}>
                 <RotateCcw className="h-3.5 w-3.5" /> Retry now
-              </button>
-              <button className="btn-secondary btn-sm" onClick={() => action.mutate({ id: i.id, action: "unwatch" })}>
+              </Button>
+              <Button variant="secondary" size="sm"  onPress={() => action.mutate({ id: i.id, action: "unwatch" })}>
                 <EyeOff className="h-3.5 w-3.5" /> Unwatch
-              </button>
+              </Button>
             </>
           )}
         />
       </section>
       <section>
-        <h2 className="label">Unavailable ({unavailable.length})</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">Unavailable ({unavailable.length})</h2>
         <WantedList
           items={unavailable}
           empty="Nothing unavailable."
           onOpen={setOpenItem}
           render={(i) => (
             <>
-              <button className="btn-secondary btn-sm" onClick={() => action.mutate({ id: i.id, action: "watch" })}>
+              <Button variant="secondary" size="sm"  onPress={() => action.mutate({ id: i.id, action: "watch" })}>
                 <Eye className="h-3.5 w-3.5" /> Watch
-              </button>
-              <button className="btn-secondary btn-sm" onClick={() => action.mutate({ id: i.id, action: "retry" })}>
+              </Button>
+              <Button variant="secondary" size="sm"  onPress={() => action.mutate({ id: i.id, action: "retry" })}>
                 <RotateCcw className="h-3.5 w-3.5" /> Retry
-              </button>
+              </Button>
               <ConfirmButton confirmLabel="Remove?" onConfirm={() => action.mutate({ id: i.id, action: "remove" })}>
                 <Trash2 className="h-3.5 w-3.5" />
               </ConfirmButton>
@@ -169,28 +171,28 @@ export function WantedPage() {
         />
       </section>
       <section>
-        <h2 className="label">Monitored artists ({q.data.monitored_artists.length})</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">Monitored artists ({q.data.monitored_artists.length})</h2>
         {q.data.monitored_artists.length === 0 ? (
-          <div className="text-sm text-slate-500">
+          <div className="text-sm text-muted">
             No monitored artists. Open an artist and enable "Monitor this artist" to queue new releases automatically.
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {q.data.monitored_artists.map((m) => (
-              <div key={m.id} className="card p-3 flex items-center gap-3">
+              <GlassCard key={m.id} hover className="p-3 flex items-center gap-3">
                 <Cover url={m.image_url} size="h-12 w-12" rounded="rounded-full" />
                 <div className="min-w-0 flex-1">
-                  <Link to={`/artist/${m.spotify_artist_id}`} className="text-slate-100 hover:text-accent truncate block">
+                  <Link to={`/artist/${m.spotify_artist_id}`} className="text-foreground hover:text-accent truncate block">
                     {m.name}
                   </Link>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-muted">
                     since {new Date(m.monitored_since).toLocaleDateString()} · checked {relativeTime(m.last_checked)}
                   </div>
                 </div>
                 <ConfirmButton confirmLabel="Stop?" onConfirm={() => unmonitor.mutate(m.id)} title="Stop monitoring">
                   <UserX className="h-3.5 w-3.5" />
                 </ConfirmButton>
-              </div>
+              </GlassCard>
             ))}
           </div>
         )}
@@ -211,15 +213,15 @@ function WantedList({
   onOpen: (id: number) => void;
   render: (i: ItemSummary) => ReactNode;
 }) {
-  if (!items.length) return <div className="text-sm text-slate-500">{empty}</div>;
+  if (!items.length) return <div className="text-sm text-muted">{empty}</div>;
   return (
-    <div className="card divide-y divide-base-800">
+    <GlassCard className="divide-y divide-separator">
       {items.map((i) => (
-        <div key={i.id} className="flex flex-wrap items-center gap-3 p-3 hover:bg-base-850 cursor-pointer" onClick={() => onOpen(i.id)}>
+        <div key={i.id} className="flex flex-wrap items-center gap-3 p-3 hover:bg-default/50 cursor-pointer" onClick={() => onOpen(i.id)}>
           <Cover url={i.image_url} size="h-10 w-10" />
           <div className="min-w-0 flex-1">
-            <div className="text-slate-100 truncate">{i.title}</div>
-            <div className="text-xs text-slate-400 truncate">
+            <div className="text-foreground truncate">{i.title}</div>
+            <div className="text-xs text-muted truncate">
               {i.artists.join(", ")} · {i.album}
             </div>
           </div>
@@ -229,6 +231,6 @@ function WantedList({
           </div>
         </div>
       ))}
-    </div>
+    </GlassCard>
   );
 }

@@ -1,66 +1,55 @@
+import { Button, Chip, Tooltip } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LogOut, Menu, X } from "lucide-react";
+import { Compass, FolderTree, LayoutDashboard, Library, ListMusic, LogOut, Menu, PlusCircle, ScrollText, Settings as SettingsIcon, Info, Clock, Eye, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { SideNav } from "../dh/side-nav";
-import { Status, type StatusState } from "../dh/status-dot";
-import { api, type AppStatus, type ServiceHealth } from "../api";
-import { Alert } from "../dh/alert";
-import { Badge } from "../dh/badge";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { api, type AppStatus, type AuthStatus } from "../api";
+import { useAppearance } from "../lib/appearance";
 import { useLiveState } from "./events";
 import { LyricsUpgradeGate } from "./LyricsUpgrade";
+import { HEALTH_DOT, StatusDot } from "./status";
 import { useToast } from "./toast";
+import { Drawer, Notice } from "./ui";
+import { WelcomeGate } from "./Welcome";
 
-const NAV_GROUPS: { title: string; items: { to: string; label: string; badge?: "active" | "approvals" }[] }[] = [
+type Badge = "active" | "approvals";
+const NAV_GROUPS: { title: string; items: { to: string; label: string; icon: ReactNode; badge?: Badge }[] }[] = [
   {
     title: "DOWNLOAD",
     items: [
-      { to: "/", label: "Search" },
-      { to: "/queue", label: "Queue", badge: "active" },
-      { to: "/approvals", label: "Approvals", badge: "approvals" },
-      { to: "/wanted", label: "Wanted" },
+      { to: "/", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" /> },
+      { to: "/add", label: "Add music", icon: <PlusCircle className="h-4 w-4" /> },
+      { to: "/discover", label: "Discover", icon: <Compass className="h-4 w-4" /> },
+      { to: "/queue", label: "Queue", icon: <ListMusic className="h-4 w-4" />, badge: "active" },
+      { to: "/approvals", label: "Approvals", icon: <ShieldCheck className="h-4 w-4" />, badge: "approvals" },
+      { to: "/wanted", label: "Wanted", icon: <Eye className="h-4 w-4" /> },
     ],
   },
   {
     title: "LIBRARY",
     items: [
-      { to: "/library", label: "Library" },
-      { to: "/files", label: "Files" },
+      { to: "/library", label: "Library", icon: <Library className="h-4 w-4" /> },
+      { to: "/files", label: "Files", icon: <FolderTree className="h-4 w-4" /> },
     ],
   },
   {
     title: "SYSTEM",
     items: [
-      { to: "/tasks", label: "Tasks" },
-      { to: "/logs", label: "Logs" },
-      { to: "/settings", label: "Settings" },
+      { to: "/tasks", label: "Tasks", icon: <Clock className="h-4 w-4" /> },
+      { to: "/logs", label: "Logs", icon: <ScrollText className="h-4 w-4" /> },
+      { to: "/settings", label: "Settings", icon: <SettingsIcon className="h-4 w-4" /> },
+      { to: "/about", label: "About", icon: <Info className="h-4 w-4" /> },
     ],
   },
 ];
-const NAV_PATHS = NAV_GROUPS.flatMap((g) => g.items.map((i) => i.to));
-
-/** Detail pages (artist/album/track/playlist) belong to the Search flow. */
-function currentNav(pathname: string): string | undefined {
-  const exact = NAV_PATHS.filter((p) => p !== "/").find((p) => pathname === p || pathname.startsWith(p + "/"));
-  if (exact) return exact;
-  return pathname === "/" || /^\/(artist|album|track|playlist)\//.test(pathname) ? "/" : undefined;
-}
 
 const ACTIVE_STATES = ["pending", "searching", "matching", "downloading", "processing"] as const;
 
-function badgeCount(status: AppStatus | undefined, kind: "active" | "approvals" | undefined): number {
+function badgeCount(status: AppStatus | undefined, kind: Badge | undefined): number {
   if (!status || !kind) return 0;
   if (kind === "approvals") return status.counts.awaiting_approval ?? 0;
   return ACTIVE_STATES.reduce((n, s) => n + (status.counts[s] ?? 0), 0);
 }
-
-const DOT_STATE: Record<ServiceHealth["status"], StatusState> = {
-  up: "live",
-  down: "down",
-  error: "down",
-  unconfigured: "off",
-  unknown: "wait",
-};
 
 const SERVICE_LABELS = { slskd: "slskd", navidrome: "Navidrome", spotify: "Spotify" } as const;
 
@@ -68,7 +57,7 @@ function HealthDots({ status }: { status: AppStatus | undefined }) {
   const navigate = useNavigate();
   if (!status) return null;
   return (
-    <div className="flex items-center gap-3">
+    <div id="health-indicator" className="flex items-center gap-3 rounded-lg px-1.5 py-1 target:ring-2 target:ring-accent">
       {(Object.keys(SERVICE_LABELS) as (keyof typeof SERVICE_LABELS)[]).map((name) => {
         const h = status.health.services[name];
         const tip =
@@ -76,9 +65,20 @@ function HealthDots({ status }: { status: AppStatus | undefined }) {
           (h.message ? ` — ${h.message}` : "") +
           (h.retry_in != null && h.status !== "up" && h.status !== "unconfigured" ? ` (retry in ${h.retry_in}s)` : "");
         return (
-          <Status key={name} state={DOT_STATE[h.status]} title={tip} onClick={() => navigate("/settings?tab=connections")}>
-            <span className="hidden sm:inline">{SERVICE_LABELS[name]}</span>
-          </Status>
+          <Tooltip key={name}>
+            <Tooltip.Trigger>
+              <button
+                type="button"
+                className="flex items-center gap-1.5 text-xs text-muted hover:text-foreground"
+                onClick={() => navigate("/settings?tab=connections")}
+                aria-label={tip}
+              >
+                <StatusDot state={HEALTH_DOT[h.status]} />
+                <span className="hidden sm:inline">{SERVICE_LABELS[name]}</span>
+              </button>
+            </Tooltip.Trigger>
+            <Tooltip.Content>{tip}</Tooltip.Content>
+          </Tooltip>
         );
       })}
     </div>
@@ -94,17 +94,69 @@ function LiveIndicator() {
   } as const;
   const m = map[live];
   return (
-    <Status state={m.state} title="Live updates (Server-Sent Events)">
+    <span className="flex items-center gap-1.5 text-xs text-muted" title="Live updates (Server-Sent Events)">
+      <StatusDot state={m.state} />
       <span className="hidden md:inline">{m.label}</span>
-    </Status>
+    </span>
   );
 }
 
-export function Layout({ children, username, mock }: { children: ReactNode; username: string | null; mock: boolean }) {
+function NavList({ status, onNavigate }: { status: AppStatus | undefined; onNavigate?: () => void }) {
+  return (
+    <nav aria-label="Main" className="flex flex-col gap-4 p-3">
+      {NAV_GROUPS.map((g) => (
+        <div key={g.title}>
+          <div className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-muted">{g.title}</div>
+          <ul className="flex flex-col gap-0.5">
+            {g.items.map((n) => {
+              const count = badgeCount(status, n.badge);
+              return (
+                <li key={n.to}>
+                  <NavLink
+                    to={n.to}
+                    end={n.to === "/"}
+                    onClick={onNavigate}
+                    className={({ isActive }) =>
+                      `flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors ${
+                        isActive ? "bg-accent/15 text-accent font-medium" : "text-foreground/80 hover:bg-default/60"
+                      }`
+                    }
+                  >
+                    {n.icon}
+                    <span className="flex-1">{n.label}</span>
+                    {count > 0 && (
+                      <Chip size="sm" variant="soft" color={n.badge === "approvals" ? "warning" : "accent"}>
+                        <Chip.Label>{count}</Chip.Label>
+                      </Chip>
+                    )}
+                  </NavLink>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function Brand() {
+  return (
+    <div className="flex items-center gap-2 px-5 h-14 shrink-0">
+      <img src="/favicon.svg" alt="" className="h-7 w-7" />
+      <span className="text-lg font-bold tracking-tight">
+        Groov<span className="text-accent">arr</span>
+      </span>
+    </div>
+  );
+}
+
+export function Layout({ children, auth }: { children: ReactNode; auth: AuthStatus }) {
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const qc = useQueryClient();
   const toast = useToast();
+  const { effectsOff } = useAppearance();
   const status = useQuery({ queryKey: ["status"], queryFn: api.status, refetchInterval: 30000 });
 
   const logout = async () => {
@@ -117,96 +169,63 @@ export function Layout({ children, username, mock }: { children: ReactNode; user
     qc.invalidateQueries({ queryKey: ["auth"] });
   };
 
-  const navigate = useNavigate();
-  const groups = NAV_GROUPS.map((g) => ({
-    title: g.title,
-    items: g.items.map((n) => {
-      const count = badgeCount(status.data, n.badge);
-      return { href: n.to, label: n.label, tag: count > 0 ? count : undefined };
-    }),
-  }));
-  const sidebar = (
-    <div className="p-3">
-      <SideNav
-        groups={groups}
-        current={currentNav(location.pathname)}
-        onNavigate={(href, e) => {
-          e.preventDefault();
-          setOpen(false);
-          navigate(href);
-        }}
-        label="Main"
-      />
-    </div>
-  );
-
   const disk = status.data?.health.disk;
 
   return (
-    <div className="flex h-full">
-      <aside className="hidden lg:flex w-56 shrink-0 flex-col bg-base-900 border-r border-base-800">
-        <Brand />
-        {sidebar}
-        <div className="mt-auto p-3 text-[11px] text-slate-500">Groovarr {status.data?.version ?? ""}</div>
-      </aside>
-      {open && (
-        <div className="fixed inset-0 z-40 lg:hidden bg-black/60" onClick={() => setOpen(false)}>
-          <aside className="w-60 h-full bg-base-900 border-r border-base-800" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pr-2">
-              <Brand />
-              <button className="btn-ghost btn-sm" onClick={() => setOpen(false)} aria-label="Close menu">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            {sidebar}
-          </aside>
-        </div>
-      )}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 shrink-0 flex items-center gap-3 px-4 bg-base-900 border-b border-base-800">
-          <button className="btn-ghost btn-sm lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
-            <Menu className="h-5 w-5" />
-          </button>
-          <div className="lg:hidden font-semibold text-slate-100">Groovarr</div>
-          {mock && (
-            <Badge tone="violet" title="GROOVARR_MOCK_SERVICES=true">
-              Demo mode (mock services)
-            </Badge>
-          )}
-          <div className="flex-1" />
-          <HealthDots status={status.data} />
-          <LiveIndicator />
-          <div className="hidden sm:block text-xs text-faint border-l border-base-700 pl-3">{username}</div>
-          <button className="btn-ghost btn-sm" onClick={logout} title="Log out">
-            <LogOut className="h-4 w-4" />
-          </button>
-        </header>
-        {disk?.low && (
-          <div className="px-4 pt-3">
-            <Alert kind="bad" title="Low disk space">
-              {`New downloads are paused until at least ${disk.threshold_gb} GB is free on ${disk.paths
-                .filter((p) => p.low)
-                .map((p) => `${p.path} (${p.free_gb ?? "?"} GB free)`)
-                .join(", ")}.`}
-            </Alert>
+    <>
+      <div className="flex h-dvh">
+        <aside className="hidden lg:flex w-60 shrink-0 flex-col glass glass-strong m-3 mr-0 rounded-2xl overflow-y-auto">
+          <Brand />
+          <NavList status={status.data} />
+          <div className="mt-auto p-4 text-[11px] text-muted">Groovarr {status.data?.version ?? auth.app_version ?? ""}</div>
+        </aside>
+        <Drawer open={open} onClose={() => setOpen(false)} title="Groovarr" placement="left">
+          <NavList status={status.data} onNavigate={() => setOpen(false)} />
+        </Drawer>
+        <div className="flex-1 flex flex-col min-w-0">
+          <header className="glass glass-strong h-14 shrink-0 flex items-center gap-3 px-4 m-3 mb-0 rounded-2xl">
+            <Button isIconOnly variant="ghost" size="sm" className="lg:hidden" aria-label="Open menu" onPress={() => setOpen(true)}>
+              <Menu className="h-5 w-5" />
+            </Button>
+            <div className="lg:hidden font-semibold">Groovarr</div>
+            {status.data?.health.mock && (
+              <Chip size="sm" variant="soft" color="accent">
+                <Chip.Label>Demo mode (mock services)</Chip.Label>
+              </Chip>
+            )}
+            <div className="flex-1" />
+            <HealthDots status={status.data} />
+            <LiveIndicator />
+            <div className="hidden sm:block text-xs text-muted border-l border-separator pl-3">{auth.username}</div>
+            <Button isIconOnly variant="ghost" size="sm" aria-label="Log out" onPress={logout}>
+              <LogOut className="h-4 w-4" />
+            </Button>
+          </header>
+          <div className="px-3 pt-3 space-y-3 empty:hidden">
+            {auth.upgrade_error && (
+              <Notice kind="bad" title="The v2 upgrade could not be completed">
+                {auth.upgrade_error} Groovarr kept your previous database, so everything still works as in v1. See About for details.
+              </Notice>
+            )}
+            {disk?.low && (
+              <Notice kind="bad" title="Low disk space">
+                {`New downloads are paused until at least ${disk.threshold_gb} GB is free on ${disk.paths
+                  .filter((p) => p.low)
+                  .map((p) => `${p.path} (${p.free_gb ?? "?"} GB free)`)
+                  .join(", ")}.`}
+              </Notice>
+            )}
           </div>
-        )}
-        <LyricsUpgradeGate />
-        <main key={location.pathname} className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-7xl p-4 md:p-6">{children}</div>
-        </main>
+          <LyricsUpgradeGate />
+          <main className="flex-1 overflow-y-auto">
+            <div key={location.pathname} className={`mx-auto max-w-7xl p-4 md:p-6 ${effectsOff ? "" : "page-enter"}`}>
+              {children}
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+      <WelcomeGate auth={auth} />
+    </>
   );
 }
 
-function Brand() {
-  return (
-    <div className="flex items-center gap-2 px-4 h-14">
-      <img src="/favicon.svg" alt="" className="h-7 w-7" />
-      <span className="text-lg font-bold tracking-tight text-slate-100">
-        Groov<span className="text-accent">arr</span>
-      </span>
-    </div>
-  );
-}

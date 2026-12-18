@@ -31,6 +31,7 @@ class SlskdApi(Protocol):
     async def get_user_downloads(self, username: str) -> list[dict[str, Any]]: ...
     async def cancel_download(self, username: str, transfer_id: str, remove: bool = True) -> None: ...
     async def rescan_shares(self) -> None: ...
+    async def stats(self) -> dict[str, Any]: ...
     async def downloads_dir(self) -> str | None: ...
     async def aclose(self) -> None: ...
 
@@ -190,3 +191,29 @@ class SlskdClient:
         except ServiceError:
             return None
         return ((r.json() or {}).get("directories") or {}).get("downloads")
+
+    async def stats(self) -> dict[str, Any]:
+        """Transfer speed and share status for the dashboard (read-only)."""
+        app = (await self._request("GET", "/api/v0/application")).json() or {}
+        shares = app.get("shares") or {}
+        if shares.get("scanning") or shares.get("scanPending"):
+            share_status = "scanning"
+        elif shares.get("faulted"):
+            share_status = "unknown"
+        elif shares:
+            share_status = "ok"
+        else:
+            share_status = "unknown"
+        speed = 0
+        active = 0
+        try:
+            users = (await self._request("GET", "/api/v0/transfers/downloads")).json() or []
+        except ServiceError:
+            users = []
+        for u in users:
+            for d in u.get("directories") or []:
+                for f in d.get("files") or []:
+                    if "InProgress" in str(f.get("state") or ""):
+                        active += 1
+                        speed += int(f.get("averageSpeed") or 0)
+        return {"transfer_speed_bps": speed, "active_transfers": active, "share_status": share_status}

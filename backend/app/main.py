@@ -12,15 +12,19 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
-from app import __version__
+from datetime import UTC, datetime
+
+from app import SCHEMA_VERSION, __version__
 from app.api.router import api_router
 from app.core.config import get_env
 from app.core.context import AppContext, set_ctx
 from app.core.logging import get_logger, setup_logging
 from app.core.security import CSRF_HEADER, SecretBox
-from app.db.migrate import upgrade_to_head
+from app.db.migrate import safe_upgrade
 from app.db.session import init_engine, session_scope
 from app.services import lyrics_upgrade
+from app.services.dashboard import DashboardService
+from app.services.meta import get_meta, set_meta
 from app.services.settings_store import SettingsStore
 
 log = get_logger("main")
@@ -45,9 +49,26 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             response.headers.setdefault(
                 "Content-Security-Policy",
                 "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; "
-                "connect-src 'self'; frame-ancestors 'none'",
+                "connect-src 'self'; frame-src https://open.spotify.com; frame-ancestors 'none'",
             )
         return response
+
+
+def record_version(upgraded) -> None:  # type: ignore[no-untyped-def]
+    """Store the app and schema versions (and the pre-upgrade backup) in app_meta."""
+    with session_scope() as db:
+        prev = get_meta(db, "app_version")
+        if prev is None and upgraded.backup is not None:
+            prev = "1.x"  # an existing v1 database that predates version tracking
+        if prev and prev != __version__:
+            set_meta(db, "previous_version", prev)
+        if get_meta(db, "first_v2_start") is None:
+            set_meta(db, "first_v2_start", datetime.now(UTC).isoformat())
+        if upgraded.backup is not None:
+            set_meta(db, "upgrade_backup", str(upgraded.backup))
+            set_meta(db, "upgrade_backup_at", datetime.now(UTC).isoformat())
+        set_meta(db, "app_version", __version__)
+        set_meta(db, "schema_version", str(SCHEMA_VERSION))
 
 
 def _prepare_dirs() -> None:
@@ -61,7 +82,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     env = get_env()
     setup_logging("INFO")
     _prepare_dirs()
-    upgrade_to_head(env.db_path)
+    upgraded = safe_upgrade(env.db_path, env.backups_dir)
     init_engine(env.db_path)
     box = SecretBox(env.key_path)
     store = SettingsStore(box)
@@ -69,6 +90,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings = store.load(db)
     setup_logging(settings.log_level)
     ctx = AppContext(env, box, store)
+    ctx.upgrade_error = upgraded.error
+    if upgraded.error is None:
+        record_version(upgraded)
+    else:
+        log.error("v2 upgrade failed, running on the previous schema: %s", upgraded.error)
     set_ctx(ctx)
     log.info("Groovarr %s starting (mock services: %s)", __version__, env.mock_services)
 
@@ -77,6 +103,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from app.workers.engine import QueueEngine
     from app.workers.scans import ScanDebouncer
 
+    ctx.dashboard = DashboardService(ctx)
     ctx.engine = QueueEngine(ctx)
     ctx.scans = ScanDebouncer(ctx)
     ctx.scheduler = Scheduler(ctx, TASKS)
@@ -90,6 +117,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             asyncio.create_task(ctx.engine.run(), name="engine"),
             asyncio.create_task(ctx.scans.run(), name="scans"),
             asyncio.create_task(ctx.scheduler.run(), name="scheduler"),
+            asyncio.create_task(ctx.dashboard.run(), name="dashboard"),
         ]
     try:
         yield

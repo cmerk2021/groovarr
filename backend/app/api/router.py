@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api import auth, files, library, lyrics, queue, settings, spotify, system
+from app.api import auth, dashboard, files, library, lyrics, queue, settings, spotify, system
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(system.public)
@@ -14,3 +14,4 @@ api_router.include_router(library.router)
 api_router.include_router(files.router)
 api_router.include_router(lyrics.router)
 api_router.include_router(system.router)
+api_router.include_router(dashboard.router)

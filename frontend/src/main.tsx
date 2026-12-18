@@ -4,7 +4,9 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { ApiError } from "./api";
 import { App } from "./App";
+import { BackdropProvider } from "./components/glass";
 import { ToastProvider } from "./components/toast";
+import { AppearanceProvider } from "./lib/appearance";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -22,12 +24,16 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <ToastProvider>
-          <App />
-        </ToastProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <AppearanceProvider>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <ToastProvider>
+            <BackdropProvider>
+              <App />
+            </BackdropProvider>
+          </ToastProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </AppearanceProvider>
   </StrictMode>,
 );

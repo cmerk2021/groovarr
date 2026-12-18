@@ -1,8 +1,11 @@
+import { Button } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, RefreshCw } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, type AlbumSimple, type Release, type ReleaseCategory } from "../api";
+import { GlassCard, useBackdrop } from "../components/glass";
+import { PreviewButton, type PreviewKind } from "../components/Preview";
 import { useToast } from "../components/toast";
 import {
   DestinationPanel,
@@ -17,7 +20,7 @@ import {
   useTrackSelection,
   type DestinationValue,
 } from "../components/tracks";
-import { Badge, Cover, ErrorBox, PageLoader, Toggle } from "../components/ui";
+import { Badge, CheckboxField, Cover, ErrorBox, PageLoader, SelectField, Toggle } from "../components/ui";
 import { formatDuration, plural, year } from "../lib/format";
 
 function DetailHeader({
@@ -27,6 +30,7 @@ function DetailHeader({
   subtitle,
   meta,
   round,
+  preview,
 }: {
   image: string | null;
   kind: string;
@@ -34,15 +38,21 @@ function DetailHeader({
   subtitle?: ReactNode;
   meta?: ReactNode;
   round?: boolean;
+  preview?: { kind: PreviewKind; id: string };
 }) {
   return (
     <div className="flex flex-col sm:flex-row gap-5 mb-6">
       <Cover url={image} size="h-40 w-40 sm:h-48 sm:w-48" rounded={round ? "rounded-full" : "rounded-lg"} />
       <div className="flex flex-col justify-end min-w-0">
         <div className="text-xs font-semibold uppercase tracking-wider text-accent">{kind}</div>
-        <h1 className="text-3xl font-bold text-slate-100 mt-1 break-words">{title}</h1>
-        {subtitle && <div className="text-slate-300 mt-1">{subtitle}</div>}
-        {meta && <div className="text-sm text-slate-500 mt-1">{meta}</div>}
+        <h1 className="text-3xl font-bold mt-1 break-words">{title}</h1>
+        {subtitle && <div className="mt-1">{subtitle}</div>}
+        {meta && <div className="text-sm text-muted mt-1">{meta}</div>}
+        {preview && (
+          <div className="mt-3">
+            <PreviewButton kind={preview.kind} id={preview.id} label={`Preview ${title}`} withLabel />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -58,6 +68,7 @@ export function AlbumPage() {
   const selection = useTrackSelection(q.data?.tracks);
   const [dest, setDest] = useState<DestinationValue>(defaultDestination());
   const queue = useQueueRequest();
+  useBackdrop({ cover: q.data?.image });
   if (q.isLoading) return <PageLoader />;
   if (q.error || !q.data) return <ErrorBox error={q.error} title="Could not load album" />;
   const a = q.data;
@@ -66,6 +77,7 @@ export function AlbumPage() {
     <div>
       <DetailHeader
         image={a.image}
+        preview={{ kind: "album", id: a.id }}
         kind={a.album_type}
         title={a.name}
         subtitle={artistLinks(a.artists)}
@@ -102,6 +114,7 @@ export function PlaylistPage() {
   const selection = useTrackSelection(q.data?.tracks);
   const [dest, setDest] = useState<DestinationValue | null>(null);
   const queue = useQueueRequest();
+  useBackdrop({ cover: q.data?.image });
   if (q.isLoading) return <PageLoader />;
   if (q.error || !q.data) return <ErrorBox error={q.error} title="Could not load playlist" />;
   const p = q.data;
@@ -117,7 +130,7 @@ export function PlaylistPage() {
         meta={`${plural(p.tracks.length, "track")} · ${formatDuration(totalMs)}`}
       />
       {p.description && (
-        <p className="text-sm text-slate-400 -mt-3 mb-5">{descriptionText(p.description)}</p>
+        <p className="text-sm text-muted -mt-3 mb-5">{descriptionText(p.description)}</p>
       )}
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         {p.tracks.length ? <TrackChecklist tracks={p.tracks} selection={selection} showAlbum /> : <NoTracks />}
@@ -157,6 +170,7 @@ export function TrackPage() {
     },
     onError: (e) => toast.error(e),
   });
+  useBackdrop({ cover: q.data?.album.image });
   if (q.isLoading) return <PageLoader />;
   if (q.error || !q.data) return <ErrorBox error={q.error} title="Could not load track" />;
   const t = q.data;
@@ -165,6 +179,7 @@ export function TrackPage() {
     <div>
       <DetailHeader
         image={t.album.image}
+        preview={{ kind: "track", id: t.id }}
         kind="Track"
         title={t.name}
         subtitle={artistLinks(t.artists)}
@@ -180,13 +195,13 @@ export function TrackPage() {
         }
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <div className="card p-4 space-y-3 h-fit">
+        <GlassCard className="p-4 space-y-3 h-fit">
           <div className="flex items-center gap-2">
-            <span className="text-sm text-slate-400">Status:</span>
+            <span className="text-sm text-muted">Status:</span>
             <TrackStatusBadge status={st} />
-            {!st?.in_library && !st?.state && <span className="text-sm text-slate-500">Not in your library</span>}
+            {!st?.in_library && !st?.state && <span className="text-sm text-muted">Not in your library</span>}
           </div>
-          {st?.path && <div className="text-xs font-mono text-slate-400 break-all">/music/{st.path}</div>}
+          {st?.path && <div className="text-xs font-mono text-muted break-all">/music/{st.path}</div>}
           {st?.item_id && (
             <Link to={`/queue?item=${st.item_id}`} className="text-sm text-accent hover:underline">
               View queue item #{st.item_id}
@@ -194,12 +209,12 @@ export function TrackPage() {
           )}
           {st?.item_id && st.state === "completed" && (
             <div>
-              <button className="btn-secondary btn-sm" onClick={() => redownload.mutate(st.item_id!)} disabled={redownload.isPending}>
+              <Button variant="secondary" size="sm"  onPress={() => redownload.mutate(st.item_id!)} isDisabled={redownload.isPending}>
                 <RefreshCw className="h-3.5 w-3.5" /> Re-download / upgrade
-              </button>
+              </Button>
             </div>
           )}
-        </div>
+        </GlassCard>
         <SideColumn>
           <DestinationPanel value={dest} onChange={setDest} />
           <QueueButton
@@ -230,9 +245,11 @@ export function ArtistPage() {
   const initial = useMemo(() => new Set((releases ?? []).filter((r) => r.default_checked).map((r) => r.key)), [releases]);
   const [checked, setChecked] = useState<Set<string> | null>(null);
   const [edition, setEdition] = useState<Record<string, string>>({});
-  const [monitor, setMonitor] = useState(false);
+  const [params] = useSearchParams();
+  const [monitor, setMonitor] = useState(params.get("monitor") === "1");
   const [dest, setDest] = useState<DestinationValue>(defaultDestination());
   const queue = useQueueRequest();
+  useBackdrop({ cover: q.data?.image });
   if (q.isLoading) return <PageLoader />;
   if (q.error || !q.data) return <ErrorBox error={q.error} title="Could not load artist" />;
   const a = q.data;
@@ -259,6 +276,7 @@ export function ArtistPage() {
       <DetailHeader
         image={a.image}
         round
+        preview={{ kind: "artist", id: a.id }}
         kind="Artist"
         title={a.name}
         subtitle={a.genres.slice(0, 4).join(", ")}
@@ -282,74 +300,68 @@ export function ArtistPage() {
             return (
               <section key={cat.key}>
                 <div className="flex items-center gap-3 mb-2">
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
-                    {cat.label} <span className="text-slate-600">({items.length})</span>
+                  <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
+                    {cat.label} <span className="text-muted/70">({items.length})</span>
                   </h2>
-                  <button
-                    className="text-xs text-accent hover:underline"
-                    onClick={() => {
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs text-accent"
+                    onPress={() => {
                       const next = new Set(sel);
                       items.forEach((r) => (allOn ? next.delete(r.key) : next.add(r.key)));
                       setChecked(next);
                     }}
                   >
                     {allOn ? "Uncheck all" : "Check all"}
-                  </button>
+                  </Button>
                 </div>
-                <div className="card divide-y divide-base-800">
+                <GlassCard className="divide-y divide-separator">
                   {items.map((r) => {
                     const alb = chosen(r);
                     return (
                       <div key={r.key} className={`flex items-center gap-3 p-2.5 ${sel.has(r.key) ? "" : "opacity-60"}`}>
-                        <input
-                          type="checkbox"
-                          className="accent-[#35c5a4]"
-                          checked={sel.has(r.key)}
-                          onChange={() => toggle(r.key)}
-                          aria-label={`Select ${alb.name}`}
-                        />
+                        <CheckboxField checked={sel.has(r.key)} onChange={() => toggle(r.key)} title={`Select ${alb.name}`} />
                         <Cover url={alb.image} size="h-11 w-11" />
                         <div className="min-w-0 flex-1">
-                          <Link to={`/album/${alb.id}`} className="text-slate-100 hover:text-accent truncate block">
+                          <Link to={`/album/${alb.id}`} className="text-foreground hover:text-accent truncate block">
                             {alb.name}
                           </Link>
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-muted">
                             {year(alb.release_date)} · {plural(alb.total_tracks, "track")}
                             {cat.key === "appears_on" && ` · ${alb.artists.map((x) => x.name).join(", ")}`}
                           </div>
                         </div>
                         {r.editions.length > 1 && (
-                          <select
-                            className="input !w-auto max-w-[14rem] !py-1 text-xs"
+                          <SelectField
+                            label="Choose edition"
+                            className="w-56 max-w-[14rem]"
                             value={alb.id}
-                            onChange={(e) => setEdition((ed) => ({ ...ed, [r.key]: e.target.value }))}
-                            title="Choose edition"
-                          >
-                            {r.editions.map((e) => (
-                              <option key={e.id} value={e.id}>
-                                {e.name} ({year(e.release_date)}, {e.total_tracks} tr)
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(v) => setEdition((ed) => ({ ...ed, [r.key]: v }))}
+                            options={r.editions.map((e) => ({
+                              value: e.id,
+                              label: `${e.name} (${year(e.release_date)}, ${e.total_tracks} tr)`,
+                            }))}
+                          />
                         )}
                       </div>
                     );
                   })}
-                </div>
+                </GlassCard>
               </section>
             );
           })}
           {!a.releases.length && <NoTracks />}
         </div>
         <SideColumn>
-          <div className="card p-4">
+          <GlassCard className="p-4">
             <Toggle
               checked={monitor}
               onChange={setMonitor}
               label="Monitor this artist"
               description="Automatically queue new albums and EPs as they are released."
             />
-          </div>
+          </GlassCard>
           <DestinationPanel value={dest} onChange={setDest} />
           <QueueButton
             count={selectedReleases.length || (monitor ? 1 : 0)}

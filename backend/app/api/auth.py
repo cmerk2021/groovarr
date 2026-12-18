@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 
+from app import __version__
 from app.api.deps import client_ip, current_user, is_https, require_user
 from app.core.context import get_ctx
 from app.core.logging import get_logger
@@ -20,7 +21,7 @@ from app.core.security import (
     new_session_token,
     verify_password,
 )
-from app.db.models import AuthSession, User, utcnow
+from app.db.models import AuthSession, User, UserFlag, utcnow
 from app.db.session import session_scope
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -40,6 +41,33 @@ class NewAdmin(BaseModel):
 class PasswordChange(BaseModel):
     current_password: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=8, max_length=256)
+
+
+FLAG_KEYS = ("v2_intro_seen", "v2_wizard_done")
+
+
+def get_flags(user_id: int) -> dict[str, bool]:
+    """Per-admin flags. If the v2 schema is unavailable (failed upgrade) nothing is nagged."""
+    if get_ctx().upgrade_error is not None:
+        return dict.fromkeys(FLAG_KEYS, True)
+    with session_scope() as db:
+        rows = {f.key: f.value for f in db.scalars(select(UserFlag).where(UserFlag.user_id == user_id))}
+    return {k: bool(rows.get(k, False)) for k in FLAG_KEYS}
+
+
+def set_flags(user_id: int, values: dict[str, bool]) -> None:
+    with session_scope() as db:
+        for key, value in values.items():
+            row = db.get(UserFlag, (user_id, key))
+            if row is None:
+                db.add(UserFlag(user_id=user_id, key=key, value=value))
+            else:
+                row.value = value
+
+
+class FlagsUpdate(BaseModel):
+    v2_intro_seen: bool | None = None
+    v2_wizard_done: bool | None = None
 
 
 def _user_count() -> int:
@@ -70,6 +98,9 @@ async def auth_status(request: Request) -> dict:
         "username": user.username if user else None,
         "setup_complete": ctx.settings.current.setup_complete,
         "mock": ctx.env.mock_services,
+        "app_version": __version__,
+        "upgrade_error": ctx.upgrade_error,
+        "flags": get_flags(user.id) if user else None,
     }
 
 
@@ -82,6 +113,8 @@ async def setup_admin(body: NewAdmin, request: Request, response: Response) -> d
         db.add(user)
         db.flush()
         uid = user.id
+    if get_ctx().upgrade_error is None:  # a brand-new v2 install has nothing to be introduced to
+        set_flags(uid, dict.fromkeys(FLAG_KEYS, True))
     _issue_session(request, response, uid)
     log.info("admin account created")
     return {"ok": True, "username": body.username}
@@ -105,6 +138,14 @@ async def login(body: Credentials, request: Request, response: Response) -> dict
     login_limiter.reset(ip)
     _issue_session(request, response, uid)
     return {"ok": True, "username": body.username}
+
+
+@router.put("/flags")
+async def update_flags(body: FlagsUpdate, user: User = Depends(require_user)) -> dict:
+    changes = {k: v for k, v in body.model_dump().items() if v is not None}
+    if get_ctx().upgrade_error is None and changes:
+        set_flags(user.id, changes)
+    return {"flags": get_flags(user.id)}
 
 
 @router.post("/logout")

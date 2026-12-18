@@ -1,9 +1,11 @@
+import { Button, Table } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpCircle, ListMusic, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ArrowUpCircle, ListMusic, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api, type LibraryTrack } from "../api";
 import { useToast } from "../components/toast";
-import { Badge, ConfirmButton, EmptyState, ErrorBox, PageHeader, PageLoader, Pager } from "../components/ui";
+import { GlassCard } from "../components/glass";
+import { Badge, ConfirmButton, EmptyState, ErrorBox, PageHeader, PageLoader, Pager, SearchInput, SectionTitle, SelectField } from "../components/ui";
 import { formatDuration, relativeTime } from "../lib/format";
 import { useDebounced } from "../lib/hooks";
 
@@ -51,38 +53,31 @@ export function LibraryPage() {
       <div className="grid gap-6 xl:grid-cols-[1fr_16rem]">
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            <div className="relative w-full sm:w-72">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-              <input
-                className="input !pl-8"
-                placeholder="Search title, artist, album, path"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  reset();
-                }}
-              />
-            </div>
-            <select className="input !w-auto" value={status} onChange={(e) => { setStatus(e.target.value); reset(); }}>
-              <option value="">All files</option>
-              <option value="present">Present</option>
-              <option value="missing">Missing</option>
-            </select>
-            <select className="input !w-auto" value={lyrics} onChange={(e) => { setLyrics(e.target.value); reset(); }}>
-              <option value="">Any lyrics</option>
-              <option value="enhanced">Word-synced lyrics</option>
-              <option value="synced">Line-synced lyrics</option>
-              <option value="plain">Plain lyrics</option>
-              <option value="missing">No lyrics</option>
-              <option value="instrumental">Instrumental</option>
-            </select>
-            <select className="input !w-auto" value={lossy} onChange={(e) => { setLossy(e.target.value); reset(); }}>
-              <option value="">Any source</option>
-              <option value="0">Lossless sources</option>
-              <option value="1">Lossy sources</option>
-            </select>
+            <SearchInput
+              label="Search library"
+              className="w-full sm:w-72"
+              placeholder="Search title, artist, album, path"
+              value={search}
+              onChange={(v) => {
+                setSearch(v);
+                reset();
+              }}
+            />
+            <SelectField label="File status" className="w-40" value={status} onChange={(v) => { setStatus(v); reset(); }}
+              options={[{ value: "", label: "All files" }, { value: "present", label: "Present" }, { value: "missing", label: "Missing" }]} />
+            <SelectField label="Lyrics" className="w-52" value={lyrics} onChange={(v) => { setLyrics(v); reset(); }}
+              options={[
+                { value: "", label: "Any lyrics" },
+                { value: "enhanced", label: "Word-synced lyrics" },
+                { value: "synced", label: "Line-synced lyrics" },
+                { value: "plain", label: "Plain lyrics" },
+                { value: "missing", label: "No lyrics" },
+                { value: "instrumental", label: "Instrumental" },
+              ]} />
+            <SelectField label="Source" className="w-48" value={lossy} onChange={(v) => { setLossy(v); reset(); }}
+              options={[{ value: "", label: "Any source" }, { value: "0", label: "Lossless sources" }, { value: "1", label: "Lossy sources" }]} />
           </div>
-          <div className="card">
+          <GlassCard>
             {q.isLoading ? (
               <PageLoader />
             ) : q.error || !q.data ? (
@@ -94,46 +89,46 @@ export function LibraryPage() {
                 Tracks Groovarr downloads or finds in /music appear here.
               </EmptyState>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="table-base">
-                  <thead>
-                    <tr>
-                      <th>Track</th>
-                      <th className="hidden md:table-cell">Path</th>
-                      <th>File</th>
-                      <th className="text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {q.data.tracks.map((t) => (
-                      <LibraryRow key={t.id} t={t} />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Table>
+                <Table.ScrollContainer>
+                  <Table.Content aria-label="Library tracks">
+                    <Table.Header>
+                      <Table.Column id="track" isRowHeader>Track</Table.Column>
+                      <Table.Column id="path" className="hidden md:table-cell">Path</Table.Column>
+                      <Table.Column id="file">File</Table.Column>
+                      <Table.Column id="actions" className="text-right">Actions</Table.Column>
+                    </Table.Header>
+                    <Table.Body>
+                      {q.data.tracks.map((t) => (
+                        <LibraryRow key={t.id} t={t} />
+                      ))}
+                    </Table.Body>
+                  </Table.Content>
+                </Table.ScrollContainer>
+              </Table>
             )}
-          </div>
+          </GlassCard>
           {q.data && <Pager total={q.data.total} limit={limit} offset={offset} onChange={setOffset} />}
         </div>
-        <aside className="card p-4 h-fit">
-          <h2 className="label flex items-center gap-1.5">
-            <ListMusic className="h-3.5 w-3.5" /> Playlists (.m3u8)
-          </h2>
+        <GlassCard className="p-4 h-fit">
+          <SectionTitle>
+            <span className="flex items-center gap-1.5"><ListMusic className="h-3.5 w-3.5" /> Playlists (.m3u8)</span>
+          </SectionTitle>
           {playlists.data?.playlists.length ? (
             <ul className="space-y-1.5 text-sm">
               {playlists.data.playlists.map((p) => (
                 <li key={p.file} className="flex justify-between gap-2">
-                  <span className="truncate text-slate-200" title={`/music/${p.file}`}>
+                  <span className="truncate text-foreground" title={`/music/${p.file}`}>
                     {p.name}
                   </span>
-                  <span className="text-slate-500 tabular-nums">{p.tracks}</span>
+                  <span className="text-muted tabular-nums">{p.tracks}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <div className="text-sm text-slate-500">No playlists yet.</div>
+            <div className="text-sm text-muted">No playlists yet.</div>
           )}
-        </aside>
+        </GlassCard>
       </div>
     </div>
   );
@@ -154,22 +149,24 @@ function LibraryRow({ t }: { t: LibraryTrack }) {
     onError: (e) => toast.error(e),
   });
   return (
-    <tr className={t.status === "missing" ? "bg-red-950/20" : ""}>
-      <td>
-        <div className="text-slate-100">{t.title}</div>
-        <div className="text-xs text-slate-400">
+    <Table.Row id={t.id} className={t.status === "missing" ? "bg-danger/10" : ""}>
+      <Table.Cell>
+        <div className="font-medium">{t.title}</div>
+        <div className="text-xs text-muted">
           {t.artist} · {t.album} · {formatDuration(t.duration_ms)}
         </div>
-      </td>
-      <td className="hidden md:table-cell text-xs font-mono text-slate-400 break-all max-w-md">
-        {t.path}
-        {t.extra_paths.map((p) => (
-          <div key={p} className="text-slate-600">
-            ↳ {p}
-          </div>
-        ))}
-      </td>
-      <td>
+      </Table.Cell>
+      <Table.Cell className="hidden md:table-cell">
+        <div className="text-xs font-mono text-muted break-all max-w-md">
+          {t.path}
+          {t.extra_paths.map((p) => (
+            <div key={p} className="opacity-70">
+              ↳ {p}
+            </div>
+          ))}
+        </div>
+      </Table.Cell>
+      <Table.Cell>
         <div className="flex flex-wrap gap-1">
           {t.status === "missing" && (
             <Badge tone="red" title={t.missing_since ? `missing since ${relativeTime(t.missing_since)}` : undefined}>
@@ -184,13 +181,13 @@ function LibraryRow({ t }: { t: LibraryTrack }) {
           <Badge tone={LYRICS_TONE[t.lyrics_status] ?? "slate"}>lyrics: {t.lyrics_status}</Badge>
           {t.adopted && <Badge tone="teal" title="Found already in /music and adopted">adopted</Badge>}
         </div>
-      </td>
-      <td>
+      </Table.Cell>
+      <Table.Cell>
         <div className="flex justify-end gap-1">
           {t.status === "missing" ? (
-            <button className="btn-secondary btn-sm" onClick={() => requeue.mutate()} disabled={requeue.isPending} title="Download it again">
+            <Button variant="secondary" size="sm" onPress={() => requeue.mutate()} isDisabled={requeue.isPending} aria-label="Download it again">
               <RotateCcw className="h-3.5 w-3.5" /> Re-queue
-            </button>
+            </Button>
           ) : (
             <ConfirmButton confirmLabel="Upgrade?" onConfirm={() => upgrade.mutate()} title="Re-download / upgrade">
               <ArrowUpCircle className="h-3.5 w-3.5" />
@@ -200,7 +197,7 @@ function LibraryRow({ t }: { t: LibraryTrack }) {
             <Trash2 className="h-3.5 w-3.5" />
           </ConfirmButton>
         </div>
-      </td>
-    </tr>
+      </Table.Cell>
+    </Table.Row>
   );
 }
