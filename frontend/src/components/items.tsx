@@ -12,7 +12,7 @@ import {
   AlertTriangle,
   ThumbsDown,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { api, type Candidate, type ItemAction, type ItemState, type ItemSummary } from "../api";
 import { absoluteTime, basename, dirname, formatBytes, formatDuration, formatSeconds, formatSpeed, relativeTime } from "../lib/format";
 import { useToast } from "./toast";
@@ -166,6 +166,13 @@ export function StateCell({ item }: { item: ItemSummary }) {
   );
 }
 
+const ROW_PAGE = 100;
+
+/**
+ * Queue item table. A plain <table> (styled with HeroUI's table classes) with memoised rows: the
+ * React Aria table rebuilt its whole collection on every live update, which made long playlists lag.
+ * Rows render in pages of ROW_PAGE so a 1000-track request does not mount 1000 rows at once.
+ */
 export function ItemTable({
   items,
   onOpen,
@@ -181,66 +188,115 @@ export function ItemTable({
   onToggleAll?: (ids: number[]) => void;
   showAlbum?: boolean;
 }) {
+  const [shown, setShown] = useState(ROW_PAGE);
   const allSelected = !!selected && items.length > 0 && items.every((i) => selected.has(i.id));
+  const selectable = !!selected;
+  const visible = items.length > shown ? items.slice(0, shown) : items;
+  const albumCls = showAlbum ? "hidden md:table-cell" : "hidden";
   return (
-    <Table>
-      <Table.ScrollContainer>
-        <Table.Content aria-label="Queue items">
-          <Table.Header>
-            {selected ? (
-              <Table.Column id="sel" className="w-8">
-                <CheckboxField
-                  checked={allSelected}
-                  onChange={() => onToggleAll?.(allSelected ? [] : items.map((i) => i.id))}
-                  title="Select all"
-                />
-              </Table.Column>
-            ) : (
-              <Table.Column id="sel" className="hidden">{""}</Table.Column>
-            )}
-            <Table.Column id="track" isRowHeader>Track</Table.Column>
-            <Table.Column id="album" className={showAlbum ? "hidden md:table-cell" : "hidden"}>Album</Table.Column>
-            <Table.Column id="state">State</Table.Column>
-            <Table.Column id="info" className="hidden lg:table-cell">Info</Table.Column>
-            <Table.Column id="actions" className="text-right">Actions</Table.Column>
-          </Table.Header>
-          <Table.Body>
-            {items.map((it) => (
-              <Table.Row key={it.id} id={it.id} onAction={() => onOpen(it.id)} className="cursor-pointer">
-                <Table.Cell className={selected ? "" : "hidden"}>
-                  {selected && (
-                    <CheckboxField checked={selected.has(it.id)} onChange={() => onToggle?.(it.id)} title={`Select ${it.title}`} />
-                  )}
-                </Table.Cell>
-                <Table.Cell>
-                  <div className="font-medium">{it.title}</div>
-                  <div className="text-xs text-muted">{it.artists.join(", ")}</div>
-                </Table.Cell>
-                <Table.Cell className={showAlbum ? "hidden md:table-cell" : "hidden"}>
-                  <span className="text-xs text-muted">
-                    {it.album}
-                    <div className="opacity-70">
-                      {it.album_artist} · #{it.track_number}
-                    </div>
-                  </span>
-                </Table.Cell>
-                <Table.Cell>
-                  <StateCell item={it} />
-                </Table.Cell>
-                <Table.Cell className="hidden lg:table-cell max-w-sm">
-                  <ItemInfoLine item={it} />
-                </Table.Cell>
-                <Table.Cell>
-                  <ItemActions item={it} compact />
-                </Table.Cell>
-              </Table.Row>
+    <div className="table-root table-root--secondary">
+      <div className="table__scroll-container">
+        <table className="table__content w-full" aria-label="Queue items">
+          <thead className="table__header">
+            <tr>
+              {selectable && (
+                <th className="table__column w-8">
+                  <CheckboxField
+                    checked={allSelected}
+                    onChange={() => onToggleAll?.(allSelected ? [] : items.map((i) => i.id))}
+                    title="Select all"
+                  />
+                </th>
+              )}
+              <th className="table__column text-left">Track</th>
+              <th className={`table__column text-left ${albumCls}`}>Album</th>
+              <th className="table__column text-left">State</th>
+              <th className="table__column text-left hidden lg:table-cell">Info</th>
+              <th className="table__column text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="table__body">
+            {visible.map((it) => (
+              <ItemRow
+                key={it.id}
+                item={it}
+                onOpen={onOpen}
+                selectable={selectable}
+                isSelected={!!selected?.has(it.id)}
+                onToggle={onToggle}
+                albumCls={albumCls}
+              />
             ))}
-          </Table.Body>
-        </Table.Content>
-      </Table.ScrollContainer>
-    </Table>
+          </tbody>
+        </table>
+      </div>
+      {items.length > shown && (
+        <div className="flex justify-center p-2">
+          <Button variant="ghost" size="sm" onPress={() => setShown(shown + ROW_PAGE * 2)}>
+            Show more ({items.length - shown} hidden)
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
+
+const ItemRow = memo(function ItemRow({
+  item: it,
+  onOpen,
+  selectable,
+  isSelected,
+  onToggle,
+  albumCls,
+}: {
+  item: ItemSummary;
+  onOpen: (id: number) => void;
+  selectable: boolean;
+  isSelected: boolean;
+  onToggle?: (id: number) => void;
+  albumCls: string;
+}) {
+  return (
+    <tr
+      className="table__row cursor-pointer"
+      tabIndex={0}
+      onClick={() => onOpen(it.id)}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onOpen(it.id);
+        }
+      }}
+    >
+      {selectable && (
+        <td className="table__cell" onClick={(e) => e.stopPropagation()}>
+          <CheckboxField checked={isSelected} onChange={() => onToggle?.(it.id)} title={`Select ${it.title}`} />
+        </td>
+      )}
+      <td className="table__cell">
+        <div className="font-medium">{it.title}</div>
+        <div className="text-xs text-muted">{it.artists.join(", ")}</div>
+      </td>
+      <td className={`table__cell ${albumCls}`}>
+        <span className="text-xs text-muted">
+          {it.album}
+          <div className="opacity-70">
+            {it.album_artist} · #{it.track_number}
+          </div>
+        </span>
+      </td>
+      <td className="table__cell">
+        <StateCell item={it} />
+      </td>
+      <td className="table__cell hidden lg:table-cell max-w-sm">
+        <ItemInfoLine item={it} />
+      </td>
+      <td className="table__cell">
+        <ItemActions item={it} compact />
+      </td>
+    </tr>
+  );
+});
 
 const BREAKDOWN_LABELS: Record<string, string> = {
   title: "title",

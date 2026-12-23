@@ -1,7 +1,7 @@
 import { Button } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, FolderOpen, RotateCcw, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ALL_STATES, api, type ItemState, type RequestSummary } from "../api";
 import { ItemDrawer, ItemTable } from "../components/items";
@@ -33,12 +33,20 @@ export function QueuePage() {
   const view: View = params.get("view") === "items" ? "items" : "requests";
   const itemParam = params.get("item");
   const openItem = itemParam ? Number(itemParam) : null;
-  const setParam = (k: string, v: string | null) => {
-    const next = new URLSearchParams(params);
-    if (v === null) next.delete(k);
-    else next.set(k, v);
-    setParams(next, { replace: true });
-  };
+  const setParam = useCallback(
+    (k: string, v: string | null) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (v === null) next.delete(k);
+          else next.set(k, v);
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+  const openItemFn = useCallback((id: number) => setParam("item", String(id)), [setParam]);
   const qc = useQueryClient();
   const toast = useToast();
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
@@ -79,9 +87,9 @@ export function QueuePage() {
         onChange={(v) => setParam("view", v === "requests" ? null : v)}
       />
       {view === "requests" ? (
-        <RequestsView openRequest={params.get("request")} onOpenItem={(id) => setParam("item", String(id))} />
+        <RequestsView openRequest={params.get("request")} onOpenItem={openItemFn} />
       ) : (
-        <ItemsView onOpenItem={(id) => setParam("item", String(id))} />
+        <ItemsView onOpenItem={openItemFn} />
       )}
       <ItemDrawer itemId={openItem} onClose={() => setParam("item", null)} />
     </div>
@@ -243,6 +251,17 @@ function ItemsView({ onOpenItem }: { onOpenItem: (id: number) => void }) {
     },
     onError: (e) => toast.error(e),
   });
+  const toggleOne = useCallback(
+    (id: number) =>
+      setSelected((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    [],
+  );
+  const toggleAll = useCallback((ids: number[]) => setSelected(new Set(ids)), []);
   const toggleState = (s: ItemState) => {
     const next = new Set(states);
     if (next.has(s)) next.delete(s);
@@ -310,13 +329,8 @@ function ItemsView({ onOpenItem }: { onOpenItem: (id: number) => void }) {
             items={q.data.items}
             onOpen={onOpenItem}
             selected={selected}
-            onToggle={(id) => {
-              const next = new Set(selected);
-              if (next.has(id)) next.delete(id);
-              else next.add(id);
-              setSelected(next);
-            }}
-            onToggleAll={(ids) => setSelected(new Set(ids))}
+            onToggle={toggleOne}
+            onToggleAll={toggleAll}
           />
         )}
       </GlassCard>
