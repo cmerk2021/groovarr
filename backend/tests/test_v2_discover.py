@@ -234,3 +234,33 @@ async def test_spotify_background_lane_waits_for_user_calls():
     bg = asyncio.create_task(sp.search("background", "artist", background=True))
     await asyncio.gather(bg, user)
     assert order.index("end:user") < order.index("start:background")
+
+
+def test_pick_seeds_spreads_beyond_the_heaviest_artists():
+    import random
+
+    from app.services.discover import TasteArtist, pick_seeds
+
+    prof = [TasteArtist("Big1", None, 200), TasteArtist("Big2", None, 150)] + [
+        TasteArtist(f"Small{i}", None, 3) for i in range(40)
+    ]
+    seeds = pick_seeds(prof, max_seeds=12, top=2, rng=random.Random(1))
+    assert len(seeds) == 12 and [s.name for s in seeds[:2]] == ["Big1", "Big2"]
+    assert len({s.name for s in seeds}) == 12
+    assert sum(s.weight for s in seeds) == pytest.approx(1.0)
+    assert seeds[0].weight < 0.25  # sqrt damping: one huge artist no longer dominates
+
+
+def test_cap_per_seed_and_diversify_prefer_albums_and_variety():
+    from app.services.discover import ArtistCandidate, cap_per_seed, diversify
+
+    cands = [ArtistCandidate("", f"A{i}", 10 - i, "Seed1" if i < 6 else "Seed2") for i in range(8)]
+    capped = cap_per_seed(cands, cap=2, limit=10)
+    assert [c.name for c in capped] == ["A0", "A1", "A6", "A7"]
+
+    recs = [{"kind": "artist", "name": f"Art{i}", "subtitle": None, "score": 10.0, "reason_artist": "S1"} for i in range(4)]
+    recs += [{"kind": "album", "name": f"Alb{i}", "subtitle": f"X{i}", "score": 5.0, "reason_artist": f"S{i % 3}"}
+             for i in range(8)]
+    out = diversify(recs)
+    assert [r["kind"] for r in out[:6]] == ["album", "album", "artist"] * 2
+    assert out[0]["reason_artist"] != out[1]["reason_artist"]

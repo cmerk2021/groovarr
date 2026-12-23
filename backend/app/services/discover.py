@@ -13,7 +13,10 @@ Design:
 from __future__ import annotations
 
 import asyncio
+import math
+import random
 import uuid
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -307,10 +310,77 @@ def _match_album(title: str, artist: str, results: list[dict[str, Any]]) -> dict
     return None
 
 
+# ------------------------------------------------------------------ variety helpers (pure logic)
+
+def pick_seeds(profile: list[TasteArtist], *, max_seeds: int, top: int, rng: random.Random | None = None) -> list[TasteArtist]:
+    """Seeds for a run: the few heaviest artists plus a weighted random sample of the rest.
+
+    Sampling uses sqrt(tracks) so a library dominated by one or two artists still spreads its
+    seeds across everything else, and different runs explore different parts of the library.
+    Seed weights are re-normalised on log(1 + tracks), so one huge artist cannot drown out
+    the similarity scores coming from the others.
+    """
+    rng = rng or random.Random()
+    chosen = list(profile[:top])
+    rest = list(profile[top:])
+    while rest and len(chosen) < max_seeds:
+        weights = [math.sqrt(max(a.tracks, 0.01)) for a in rest]
+        idx = rng.choices(range(len(rest)), weights=weights, k=1)[0]
+        chosen.append(rest.pop(idx))
+    total = sum(math.log1p(a.tracks) for a in chosen) or 1.0
+    return [TasteArtist(a.name, a.spotify_artist_id, a.tracks, math.log1p(a.tracks) / total) for a in chosen]
+
+
+def cap_per_seed(cands: list[ArtistCandidate], *, cap: int, limit: int) -> list[ArtistCandidate]:
+    """Strongest candidates first, but no more than ``cap`` credited to the same seed artist."""
+    used: Counter[str] = Counter()
+    out: list[ArtistCandidate] = []
+    for c in cands:
+        if used[c.reason_artist] >= cap:
+            continue
+        used[c.reason_artist] += 1
+        out.append(c)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def diversify(recs: list[dict[str, Any]], *, albums_per_artist: int = 2) -> list[dict[str, Any]]:
+    """Order resolved suggestions for display: mostly albums, spread across seed artists.
+
+    Slots follow an album, album, artist pattern; each slot takes the strongest remaining
+    suggestion whose seed ("Because you have X") has been used the least so far, and avoids
+    putting two albums by the same artist next to each other where possible.
+    """
+    pools: dict[str, list[dict[str, Any]]] = {
+        k: sorted((r for r in recs if r["kind"] == k), key=lambda r: -r["score"]) for k in ("album", "artist")
+    }
+    pattern = ["album"] * albums_per_artist + ["artist"]
+    used_seed: Counter[str] = Counter()
+    used_artist: Counter[str] = Counter()
+    out: list[dict[str, Any]] = []
+    i = 0
+    while pools["album"] or pools["artist"]:
+        kind = pattern[i % len(pattern)]
+        i += 1
+        pool = pools[kind] or pools["artist" if kind == "album" else "album"]
+
+        def key(j: int, pool: list[dict[str, Any]] = pool) -> tuple[int, int, float]:
+            r = pool[j]
+            return used_seed[r["reason_artist"]], used_artist[normalize(r.get("subtitle") or r["name"])], -r["score"]
+
+        r = pool.pop(min(range(len(pool)), key=key))
+        used_seed[r["reason_artist"]] += 1
+        used_artist[normalize(r.get("subtitle") or r["name"])] += 1
+        out.append(r)
+    return out
+
+
 async def run_discover(
     ctx: AppContext, tlog: TaskLog, lb: ListenBrainzApi, mb: MusicBrainzApi, *,
-    max_seeds: int = 12, max_artists: int = 40, album_artists: int = 14, batch_size: int = 4,
-    batch_pause: float = 1.0,
+    max_seeds: int = 30, top_seeds: int = 6, max_artists: int = 20, album_artists: int = 36,
+    per_seed_cap: int = 3, albums_each: int = 2, batch_size: int = 4, batch_pause: float = 1.0,
+    rng: random.Random | None = None,
 ) -> str | None:
     if ctx.upgrade_error is not None:
         tlog.info("the v2 database upgrade did not complete; Discover is unavailable")
@@ -332,21 +402,19 @@ async def run_discover(
         return "nothing to base suggestions on yet: the library is empty"
 
     run_id = uuid.uuid4().hex[:12]
-    seeds = profile[:max_seeds]
-    _set_progress(0, 0, "finding similar artists")
-    tlog.info("taste profile: %d artists; using the top %d as seeds", len(profile), len(seeds))
+    seeds = pick_seeds(profile, max_seeds=max_seeds, top=top_seeds, rng=rng)
+    _set_progress(0, len(seeds), "finding similar artists")
+    tlog.info("taste profile: %d artists; using %d as seeds", len(profile), len(seeds))
 
     # 1) similar artists per seed (MusicBrainz id lookup <= 1 req/s, ListenBrainz throttled)
     per_seed: list[tuple[TasteArtist, list[dict[str, Any]]]] = []
-    seed_mbids: dict[str, str] = {}
     lb_failures = 0
-    for seed in seeds:
+    for n, seed in enumerate(seeds, 1):
         try:
             mbid = await _mbid_for(seed.name, mb)
             if not mbid:
                 tlog.info("no MusicBrainz match for %s; skipping", seed.name)
                 continue
-            seed_mbids[normalize(seed.name)] = mbid
             per_seed.append((seed, await lb.similar_artists(mbid)))
         except ServiceUnavailable as exc:
             lb_failures += 1
@@ -355,41 +423,22 @@ async def run_discover(
                 return "an external service is unavailable; keeping the existing suggestions"
         except ServiceError as exc:
             tlog.warning("%s: %s", seed.name, exc.message)
-    candidates = aggregate_artist_candidates(per_seed, owned_names=owned.artist_names, dismissed_names=dismissed_names)
-    candidates = candidates[:max_artists]
-    if not candidates:
+        _set_progress(n, len(seeds), "finding similar artists")
+    all_cands = aggregate_artist_candidates(per_seed, owned_names=owned.artist_names, dismissed_names=dismissed_names)
+    if not all_cands:
         with session_scope() as db:
             meta.set_meta(db, LAST_RUN_KEY, utcnow().isoformat() + "Z")
         _set_progress(0, 0, "idle")
         return "no new candidates found"
+    artist_cands = cap_per_seed(all_cands, cap=per_seed_cap, limit=max_artists)
+    album_source = cap_per_seed(all_cands, cap=per_seed_cap + 1, limit=album_artists)
 
-    # 2) album candidates for the strongest artists
-    album_cands: list[dict[str, Any]] = []
-    for cand in candidates[:album_artists]:
-        if not cand.mbid:
-            continue
-        try:
-            groups = await lb.top_release_groups(cand.mbid, limit=2)
-            source = "listenbrainz"
-            if not groups:
-                groups = (await mb.release_groups(cand.mbid, limit=1))
-                source = "musicbrainz"
-        except ServiceUnavailable as exc:
-            tlog.warning("%s", exc.message)
-            break
-        except ServiceError as exc:
-            tlog.warning("%s: %s", cand.name, exc.message)
-            continue
-        for g in groups[:2]:
-            if g.get("title"):
-                album_cands.append({"title": g["title"], "artist": cand.name, "score": cand.score * 0.9,
-                                    "reason_artist": cand.reason_artist, "source": source})
-
-    total = len(candidates) + len(album_cands)
+    total = len(artist_cands) + len(album_source)
     done = 0
     _set_progress(done, total, "matching on Spotify")
-    tlog.info("%d artist and %d album candidates to match on Spotify", len(candidates), len(album_cands))
+    tlog.info("%d artist and %d album-artist candidates to match on Spotify", len(artist_cands), len(album_source))
     resolved: list[dict[str, Any]] = []
+    seen_albums: set[str] = set()
     sp = ctx.spotify
 
     async def resolve_artist(c: ArtistCandidate) -> None:
@@ -401,24 +450,52 @@ async def run_discover(
                          "image_url": hit.get("image"), "spotify_artist_id": hit["id"], "score": c.score,
                          "reason_artist": c.reason_artist, "source": "listenbrainz"})
 
-    async def resolve_album(c: dict[str, Any]) -> None:
-        res = await sp.search(f'album:"{c["title"]}" artist:"{c["artist"]}"', "album", 5, background=True)
-        hit = _match_album(c["title"], c["artist"], res["albums"])
-        if hit is None or ("album", hit["id"]) in dismissed or hit["id"] in owned.album_ids:
-            return
-        a0 = (hit.get("artists") or [{}])[0]
-        resolved.append({"kind": "album", "spotify_id": hit["id"], "name": hit["name"], "subtitle": a0.get("name"),
-                         "image_url": hit.get("image"), "spotify_artist_id": a0.get("id"), "score": c["score"],
-                         "reason_artist": c["reason_artist"], "source": c["source"]})
+    async def find_album(title: str, artist: str) -> dict[str, Any] | None:
+        res = await sp.search(f'album:"{title}" artist:"{artist}"', "album", 5, background=True)
+        hit = _match_album(title, artist, res["albums"])
+        if hit is None:  # strict field search misses some titles (punctuation, accents)
+            res = await sp.search(f"{title} {artist}", "album", 5, background=True)
+            hit = _match_album(title, artist, res["albums"])
+        return hit
 
-    jobs: list[tuple[Any, Any]] = [(resolve_artist, c) for c in candidates] + [(resolve_album, c) for c in album_cands]
+    async def resolve_albums(c: ArtistCandidate) -> None:
+        if not c.mbid:
+            return
+        groups = await lb.top_release_groups(c.mbid, limit=6)
+        source = "listenbrainz"
+        if not groups:
+            groups = await mb.release_groups(c.mbid, limit=4)
+            source = "musicbrainz"
+        found = 0
+        tried: set[str] = set()
+        for rank, g in enumerate(groups):
+            title = g.get("title") or ""
+            if not title or edition_key(title) in tried or found >= albums_each:
+                continue
+            tried.add(edition_key(title))
+            hit = await find_album(title, c.name)
+            if hit is None or ("album", hit["id"]) in dismissed or hit["id"] in owned.album_ids:
+                continue
+            if (hit.get("album_type") or "album") not in ("album", "compilation") and rank > 0:
+                continue  # skip singles unless it is the artist's top release
+            a0 = (hit.get("artists") or [{}])[0]
+            ek = f"{normalize(a0.get('name') or c.name)}|{edition_key(hit['name'])}"
+            if ek in seen_albums or (normalize(a0.get("name") or ""), edition_key(hit["name"])) in owned.album_keys:
+                continue
+            seen_albums.add(ek)
+            found += 1
+            resolved.append({"kind": "album", "spotify_id": hit["id"], "name": hit["name"], "subtitle": a0.get("name"),
+                             "image_url": hit.get("image"), "spotify_artist_id": a0.get("id"),
+                             "score": c.score * (1.0 - 0.1 * rank), "reason_artist": c.reason_artist, "source": source})
+
+    jobs: list[tuple[Any, Any]] = [(resolve_albums, c) for c in album_source] + [(resolve_artist, c) for c in artist_cands]
     stopped = False
     for i in range(0, len(jobs), batch_size):
         for fn, arg in jobs[i: i + batch_size]:
             try:
                 await fn(arg)
             except ServiceUnavailable as exc:
-                tlog.warning("Spotify is unavailable (%s); stopping early, keeping what was matched", exc.message)
+                tlog.warning("%s is unavailable (%s); stopping early, keeping what was matched", exc.service, exc.message)
                 stopped = True
                 break
             except ServiceError as exc:
@@ -429,14 +506,17 @@ async def run_discover(
             break
         await asyncio.sleep(batch_pause)
 
-    # 3) write the cache (unresolvable candidates were never added)
+    # 3) write the cache in display order (unresolvable candidates were never added).
+    #    ``score`` becomes the rank so the page shows the diversified album/artist mix.
+    ordered = diversify(resolved, albums_per_artist=2)
     with session_scope() as db:
-        for r in resolved:
+        for pos, r in enumerate(ordered):
             row = db.scalar(select(RecCandidate).where(RecCandidate.kind == r["kind"],
                                                        RecCandidate.spotify_id == r["spotify_id"]))
             fields = dict(name=r["name"], subtitle=r["subtitle"], image_url=r["image_url"],
                           spotify_artist_id=r["spotify_artist_id"], reason=reason_for(r["reason_artist"]),
-                          reason_artist=r["reason_artist"], source=r["source"], score=r["score"], run_id=run_id)
+                          reason_artist=r["reason_artist"], source=r["source"], score=float(len(ordered) - pos),
+                          run_id=run_id)
             if row is None:
                 db.add(RecCandidate(kind=r["kind"], spotify_id=r["spotify_id"], **fields))
             else:
@@ -446,4 +526,7 @@ async def run_discover(
             db.execute(delete(RecCandidate).where((RecCandidate.run_id != run_id) | RecCandidate.run_id.is_(None)))
         meta.set_meta(db, LAST_RUN_KEY, utcnow().isoformat() + "Z")
     _set_progress(done, total, "idle")
-    return f"cached {len(resolved)} suggestions ({total - len(resolved)} candidates discarded)"
+    albums = sum(1 for r in resolved if r["kind"] == "album")
+    seeds_used = len({r["reason_artist"] for r in resolved})
+    return (f"cached {len(resolved)} suggestions ({albums} albums, {len(resolved) - albums} artists, "
+            f"from {seeds_used} of your artists)")

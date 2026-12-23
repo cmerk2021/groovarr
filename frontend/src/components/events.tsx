@@ -12,35 +12,62 @@ export function useLiveState(): LiveState {
 
 type ItemEvent = Partial<ItemSummary> & { id: number; deleted?: boolean };
 
-/** Patch a live item into cached lists. Returns true if every cached copy had the same state (progress-only update). */
-function patchItem(qc: QueryClient, ev: ItemEvent): boolean {
-  let sawCopy = false;
-  let progressOnly = true;
+/** Patch a batch of live items into cached lists in one pass per cache entry.
+ *  Returns the ids whose state changed (or that were deleted / not cached yet). */
+function patchItems(qc: QueryClient, evs: Map<number, ItemEvent>): { changed: ItemEvent[] } {
+  const seen = new Set<number>();
+  const changedIds = new Set<number>();
   const merge = (it: ItemSummary): ItemSummary => {
-    if (it.id !== ev.id) return it;
-    sawCopy = true;
-    if (ev.state !== undefined && ev.state !== it.state) progressOnly = false;
+    const ev = evs.get(it.id);
+    if (!ev) return it;
+    seen.add(it.id);
+    if (ev.state !== undefined && ev.state !== it.state) changedIds.add(it.id);
     return { ...it, ...ev } as ItemSummary;
   };
+  const touches = (items: ItemSummary[]) => items.some((it) => evs.has(it.id));
   qc.setQueriesData<QueueList>({ queryKey: ["queue"] }, (old) =>
-    old ? { ...old, items: old.items.map(merge) } : old,
+    old && touches(old.items) ? { ...old, items: old.items.map(merge) } : old,
   );
   qc.setQueriesData<RequestDetail>({ queryKey: ["request"] }, (old) =>
-    old && Array.isArray(old.items) ? { ...old, items: old.items.map(merge) } : old,
+    old && Array.isArray(old.items) && touches(old.items) ? { ...old, items: old.items.map(merge) } : old,
   );
-  if (ev.progress !== undefined) {
-    qc.setQueryData<DashboardData>(["dashboard"], (old) =>
-      old ? { ...old, live: old.live.map((l) => (l.id === ev.id ? { ...l, progress: (ev.progress ?? 0) / 100 } : l)) } : old,
-    );
+  qc.setQueryData<DashboardData>(["dashboard"], (old) => {
+    if (!old || !old.live.some((l) => evs.get(l.id)?.progress !== undefined)) return old;
+    return {
+      ...old,
+      live: old.live.map((l) => {
+        const ev = evs.get(l.id);
+        return ev?.progress !== undefined ? { ...l, progress: (ev.progress ?? 0) / 100 } : l;
+      }),
+    };
+  });
+  // the open item drawer shows live progress too
+  for (const ev of evs.values()) {
+    if (ev.deleted) continue;
+    qc.setQueryData<ItemSummary>(["item", ev.id], (old) => {
+      if (!old) return old;
+      if (ev.state !== undefined && ev.state !== old.state) changedIds.add(ev.id);
+      return { ...old, ...ev };
+    });
   }
-  return sawCopy && progressOnly && !ev.deleted;
+  const changed = [...evs.values()].filter(
+    (ev) => ev.deleted || changedIds.has(ev.id) || (!seen.has(ev.id) && ev.state !== undefined && ev.state !== "downloading"),
+  );
+  return { changed };
 }
+
+// How often live updates are applied / refetches are allowed. Long playlists emit many events per
+// second; applying each one individually re-rendered every table on every event.
+const PATCH_MS = 750;
+const REFETCH_MS = 2000;
 
 export function EventsProvider({ children, enabled }: { children: ReactNode; enabled: boolean }) {
   const qc = useQueryClient();
   const [state, setState] = useState<LiveState>("connecting");
   const pending = useRef<Set<string>>(new Set());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const items = useRef<Map<number, ItemEvent>>(new Map());
+  const itemTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -58,7 +85,21 @@ export function EventsProvider({ children, enabled }: { children: ReactNode; ena
     };
     const schedule = (...keys: QueryKey[]) => {
       for (const k of keys) pending.current.add(JSON.stringify(k));
-      if (!timer.current) timer.current = setTimeout(flush, 300);
+      if (!timer.current) timer.current = setTimeout(flush, REFETCH_MS);
+    };
+    const flushItems = () => {
+      itemTimer.current = null;
+      const batch = items.current;
+      items.current = new Map();
+      if (!batch.size) return;
+      const { changed } = patchItems(qc, batch);
+      if (!changed.length) return;
+      // state changes move counts/lists around: refetch the cheap lists, and the library-bound
+      // views (Spotify pages, search, library) only when something actually finished or vanished
+      schedule(["queue"], ["requests"], ["request"], ["approvals"], ["wanted"], ["status"], ["dashboard"]);
+      for (const ev of changed) schedule(["item", ev.id]);
+      if (changed.some((ev) => ev.deleted || ev.state === "completed"))
+        schedule(["spotify"], ["library"], ["search"]);
     };
 
     const connect = () => {
@@ -84,12 +125,9 @@ export function EventsProvider({ children, enabled }: { children: ReactNode; ena
           return;
         }
         if (!ev) return;
-        const onlyProgress = patchItem(qc, ev);
-        if (onlyProgress) {
-          schedule(["item", ev.id]);
-          return;
-        }
-        schedule(["queue"], ["requests"], ["request"], ["item", ev.id], ["approvals"], ["wanted"], ["status"], ["spotify"], ["library"], ["search"], ["dashboard"]);
+        const prev = items.current.get(ev.id);
+        items.current.set(ev.id, prev ? { ...prev, ...ev } : ev);
+        if (!itemTimer.current) itemTimer.current = setTimeout(flushItems, PATCH_MS);
       });
       es.addEventListener("request", () => schedule(["queue"], ["requests"], ["request"], ["status"], ["dashboard"]));
       es.addEventListener("health", (e) => {
@@ -118,6 +156,8 @@ export function EventsProvider({ children, enabled }: { children: ReactNode; ena
       es?.close();
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (timer.current) clearTimeout(timer.current);
+      if (itemTimer.current) clearTimeout(itemTimer.current);
+      timer.current = itemTimer.current = null;
     };
   }, [enabled, qc]);
 
